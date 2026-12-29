@@ -147,7 +147,12 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     // Also update User.role if they're an active user
     if (membership.userId) {
-      await User.findByIdAndUpdate(membership.userId, { role: newRole });
+      // Inviting binds a membership to an existing account without its consent,
+      // so only touch the User if it lives in this organization.
+      await User.updateOne(
+        { _id: membership.userId, orgId: ctx.orgId },
+        { role: newRole },
+      );
     }
 
     return NextResponse.json({
@@ -208,10 +213,13 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
 
     // If active user, clear their orgId so they lose access
     if (membership.userId && membership.status === 'active') {
-      await User.findByIdAndUpdate(membership.userId, {
-        $unset: { orgId: 1 },
-        role: 'viewer', // Reset role to viewer on removal
-      });
+      await User.updateOne(
+        { _id: membership.userId, orgId: ctx.orgId },
+        {
+          $unset: { orgId: 1 },
+          role: 'viewer', // Reset role to viewer on removal
+        },
+      );
     }
 
     return NextResponse.json({ success: true, memberId });

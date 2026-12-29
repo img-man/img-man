@@ -5,6 +5,7 @@ import { AccessToken, ApiKey, OrgMembership, MemberGroup, Organization, User } f
 import { getSignedDownloadUrl } from '@/lib/storage';
 import type { Role } from '@/lib/permissions';
 import { addCorsHeaders } from '@/lib/api-auth';
+import { tokenUserBelongsToOrg } from '@/lib/token-user';
 
 export async function OPTIONS(req: NextRequest) {
   const res = new NextResponse(null, { status: 204 });
@@ -53,6 +54,14 @@ export async function GET(req: NextRequest) {
   );
   return addCorsHeaders(res, req.headers.get('origin'), []);
   }
+
+ if (!(await tokenUserBelongsToOrg(accessToken))) {
+  return addCorsHeaders(
+   NextResponse.json({ error: 'Invalid or expired access token' }, { status: 401 }),
+   req.headers.get('origin'),
+   [],
+  );
+ }
 
  // Update last used
  await AccessToken.findByIdAndUpdate(accessToken._id, { lastUsedAt: new Date() });

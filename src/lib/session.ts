@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { authOptions } from '@/auth';
 import { connectToDatabase } from '@/lib/db';
 import { AccessToken, User } from '@/models';
+import { tokenUserBelongsToOrg } from '@/lib/token-user';
 
 /**
  * Returns the current user session.
@@ -38,6 +39,8 @@ export async function getSession() {
 
  // Check expiry
  if (accessToken.expiresAt && new Date(accessToken.expiresAt) < new Date()) return null;
+
+ if (!(await tokenUserBelongsToOrg(accessToken))) return null;
 
  // Resolve email (from token or linked user)
  let email = (accessToken as Record<string, unknown>).email as string | null;

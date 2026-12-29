@@ -15,6 +15,7 @@ import { checkRateLimit } from '@/lib/rate-limit';
 import type { ApiKeyPermission } from '@/models';
 import { connectToDatabase } from '@/lib/db';
 import { AccessToken, ApiKey } from '@/models';
+import { tokenUserBelongsToOrg } from '@/lib/token-user';
 
 export interface ApiAuthContext {
   keyId: string;
@@ -153,6 +154,13 @@ async function authenticateWithAccessToken(
   if (accessToken.expiresAt < new Date()) {
     return NextResponse.json(
       { error: 'Access token has expired', code: 'TOKEN_EXPIRED' },
+      { status: 401 },
+    );
+  }
+
+  if (!(await tokenUserBelongsToOrg(accessToken))) {
+    return NextResponse.json(
+      { error: 'Invalid access token', code: 'INVALID_TOKEN' },
       { status: 401 },
     );
   }

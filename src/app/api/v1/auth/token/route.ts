@@ -68,6 +68,41 @@ function apiKeyFromHeader(req: NextRequest): string | undefined {
   return value.startsWith('img_') ? value : undefined;
 }
 
+function refuseAccount(req: NextRequest) {
+  const res = NextResponse.json(
+    { error: 'This account cannot be provisioned for this organization' },
+    { status: 403 },
+  );
+  return addCorsHeaders(res, req.headers.get('origin'), []);
+}
+
+/**
+ * Takes back a user who has no organization, but only one that could not be
+ * anybody else's: known to this organization, to no other, and with no password
+ * of its own. Returns false, having written nothing, otherwise.
+ */
+async function claimFormerMember(
+  user: { _id: unknown; email: string },
+  orgId: unknown,
+  role: Role,
+): Promise<boolean> {
+  const identity = { $or: [{ userId: user._id }, { email: user.email }] };
+
+  const [known, elsewhere, account] = await Promise.all([
+    OrgMembership.findOne({ orgId, ...identity }),
+    OrgMembership.findOne({ orgId: { $ne: orgId }, ...identity }),
+    User.findById(user._id).select('+passwordHash').lean(),
+  ]);
+  if (!known || elsewhere || !account || account.passwordHash) return false;
+
+  // Conditional, so two organizations cannot both win.
+  const claimed = await User.findOneAndUpdate(
+    { _id: user._id, orgId: null },
+    { orgId, role },
+  );
+  return Boolean(claimed);
+}
+
 /**
  * POST /api/v1/auth/token
  * Generate an access token for a user based on API key + user credentials (email or phone)
@@ -174,6 +209,15 @@ export async function POST(req: NextRequest) {
       return addCorsHeaders(res, req.headers.get('origin'), []);
     }
 
+    // A token acts as the user, so a read-only key must not be able to mint one.
+    if (!apiKeyDoc.permissions?.includes('write')) {
+      const res = NextResponse.json(
+        { error: "Minting access tokens needs an API key with 'write' permission" },
+        { status: 403 },
+      );
+      return addCorsHeaders(res, req.headers.get('origin'), []);
+    }
+
     const normalizedEmail = normalizeEmail(email);
     const normalizedPhone = normalizePhone(phone);
 
@@ -206,6 +250,11 @@ export async function POST(req: NextRequest) {
           userLookupClauses.length === 1 ? userLookupClauses[0] : { $or: userLookupClauses },
         )
       : null;
+
+    // Never act as someone else's user. Must stay ahead of every write below.
+    if (user?.orgId && String(user.orgId) !== String(apiKeyDoc.orgId)) {
+      return refuseAccount(req);
+    }
 
     const membershipLookupClauses = [
       ...(user?._id ? [{ userId: user._id }] : []),
@@ -262,6 +311,11 @@ export async function POST(req: NextRequest) {
         orgId: apiKeyDoc.orgId,
         role: (membership?.role as Role | undefined) ?? defaultNewUserRole,
       });
+    } else if (!user.orgId) {
+      const role = (membership?.role as Role | undefined) ?? defaultNewUserRole;
+      if (!(await claimFormerMember(user, apiKeyDoc.orgId, role))) {
+        return refuseAccount(req);
+      }
     }
 
     if (!membership) {
