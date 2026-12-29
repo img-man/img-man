@@ -6,6 +6,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Security
+- `POST /api/v1/auth/token` could issue a token for a user of another
+  organization, giving that organization's key access to their workspace. It now
+  refuses, and tokens are honoured only while their user belongs to the token's
+  organization (this also ends tokens held by removed members).
+- Changing or removing a team member could rewrite the account of a user who
+  belongs to another organization. Those writes are now limited to your own.
+- **Breaking:** minting access tokens now needs an API key with `write`
+  permission. Keys are created read-only by default, so check the key your
+  embed integration uses before upgrading.
+
 ### Added
 - CI: blocking Docker build + container smoke-test job.
 - Security workflow: Gitleaks (PR diff + weekly full-history scan),

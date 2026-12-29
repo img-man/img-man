@@ -7,6 +7,8 @@ const {
   mockApiKeyFindByIdAndUpdate,
   mockUserFindOne,
   mockUserCreate,
+  mockUserFindOneAndUpdate,
+  mockUserFindById,
   mockOrgMembershipFindOne,
   mockOrgMembershipCreate,
   mockOrgMembershipDeleteMany,
@@ -20,6 +22,8 @@ const {
   mockApiKeyFindByIdAndUpdate: vi.fn(),
   mockUserFindOne: vi.fn(),
   mockUserCreate: vi.fn(),
+  mockUserFindOneAndUpdate: vi.fn(),
+  mockUserFindById: vi.fn(),
   mockOrgMembershipFindOne: vi.fn(),
   mockOrgMembershipCreate: vi.fn(),
   mockOrgMembershipDeleteMany: vi.fn(),
@@ -45,6 +49,8 @@ vi.mock('@/models', () => ({
   User: {
     findOne: mockUserFindOne,
     create: mockUserCreate,
+    findOneAndUpdate: mockUserFindOneAndUpdate,
+    findById: mockUserFindById,
   },
   OrgMembership: {
     findOne: mockOrgMembershipFindOne,
@@ -87,6 +93,7 @@ describe('/api/v1/auth/token', () => {
           isRevoked: false,
           expiresAt: null,
           createdById: 'owner1',
+          permissions: ['read', 'write'],
         }),
     });
     mockOrganizationFindById.mockReturnValue({
@@ -212,5 +219,110 @@ describe('/api/v1/auth/token', () => {
     expect(data.error).toContain('@img-man.com');
     expect(mockUserCreate).not.toHaveBeenCalled();
     expect(mockOrgMembershipCreate).not.toHaveBeenCalled();
+  });
+
+  const request = () =>
+    makeRequest({ apiKey: 'img_12345678abcdefgh', email: 'someone@example.com' });
+
+  function expectNothingWritten() {
+    expect(mockUserCreate).not.toHaveBeenCalled();
+    expect(mockUserFindOneAndUpdate).not.toHaveBeenCalled();
+    expect(mockOrgMembershipCreate).not.toHaveBeenCalled();
+    expect(mockOrgMembershipDeleteMany).not.toHaveBeenCalled();
+    expect(mockAccessTokenCreate).not.toHaveBeenCalled();
+  }
+
+  it("refuses to mint a token for another organization's user", async () => {
+    mockUserFindOne.mockResolvedValue({ _id: 'victim', orgId: 'org2', email: 'someone@example.com' });
+    mockOrgMembershipFindOne.mockResolvedValue(null);
+
+    const res = await POST(request());
+
+    expect(res.status).toBe(403);
+    expectNothingWritten();
+  });
+
+  it('refuses a foreign user even when this org already holds a membership for them', async () => {
+    mockUserFindOne.mockResolvedValue({ _id: 'victim', orgId: 'org2', email: 'someone@example.com' });
+    mockOrgMembershipFindOne.mockResolvedValue({ _id: 'm1', role: 'viewer', userId: 'victim' });
+
+    const res = await POST(request());
+
+    expect(res.status).toBe(403);
+    expectNothingWritten();
+  });
+
+  it('requires an API key with write permission', async () => {
+    mockApiKeyFindOne.mockReturnValue({
+      select: () =>
+        Promise.resolve({
+          _id: 'key1',
+          orgId: 'org1',
+          keyHash: 'hashed-api-key',
+          isRevoked: false,
+          permissions: ['read'],
+        }),
+    });
+
+    const res = await POST(request());
+
+    expect(res.status).toBe(403);
+    expectNothingWritten();
+  });
+
+  describe('a user with no organization', () => {
+    function givenOrgless({
+      known = true,
+      elsewhere = false,
+      passwordHash = undefined as string | undefined,
+      claimed = true,
+    } = {}) {
+      mockUserFindOne.mockResolvedValue({ _id: 'user9', email: 'someone@example.com' });
+      mockUserFindById.mockReturnValue({
+        select: () => ({ lean: () => Promise.resolve({ _id: 'user9', passwordHash }) }),
+      });
+      mockUserFindOneAndUpdate.mockResolvedValue(claimed ? { _id: 'user9' } : null);
+      mockOrgMembershipFindOne.mockImplementation((query: Record<string, unknown>) => {
+        if (query.status === 'active') return Promise.resolve(null);
+        const otherOrgs = typeof query.orgId === 'object';
+        const found = otherOrgs ? elsewhere : known;
+        return Promise.resolve(found ? { _id: 'm0', status: 'revoked' } : null);
+      });
+      mockOrgMembershipCreate.mockResolvedValue({ _id: 'm9', role: 'viewer', userId: 'user9' });
+    }
+
+    it('takes back a former passwordless member', async () => {
+      givenOrgless();
+
+      const res = await POST(request());
+
+      expect(res.status).toBe(200);
+      expect(mockUserFindOneAndUpdate).toHaveBeenCalledWith(
+        { _id: 'user9', orgId: null },
+        { orgId: 'org1', role: 'viewer' },
+      );
+    });
+
+    it.each([
+      ['was never a member here', { known: false }],
+      ['is known to another organization', { elsewhere: true }],
+      ['has their own password', { passwordHash: 'hash' }],
+    ])('refuses one who %s', async (_label, given) => {
+      givenOrgless(given);
+
+      const res = await POST(request());
+
+      expect(res.status).toBe(403);
+      expectNothingWritten();
+    });
+
+    it('mints nothing when another organization claims the user first', async () => {
+      givenOrgless({ claimed: false });
+
+      const res = await POST(request());
+
+      expect(res.status).toBe(403);
+      expect(mockAccessTokenCreate).not.toHaveBeenCalled();
+    });
   });
 });

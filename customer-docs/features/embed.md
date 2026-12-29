@@ -39,6 +39,9 @@ users never see an img-man login screen.
 
 In img-man: **Settings → API Keys → Create key**. Copy it — it is shown once.
 
+Tick **write** as well as read. A read-only key cannot mint access tokens. An
+email address that already belongs to another img-man organization is refused.
+
 ### 2. Configure your server
 
 ```bash
@@ -144,6 +147,8 @@ work around a `403`.
 | `401` from your own endpoint | No signed-in session on the request. | Send session cookies (`credentials: 'include'`) or your own auth header. |
 | `401` from img-man | API key wrong, revoked, or absent. | Check `IMGMAN_API_KEY`. Send it as `Authorization: Bearer img_…`. |
 | `403` from img-man | Email is outside **Allowed email domains**. | Add the domain, or provision the user deliberately. |
+| `403` mentioning `write` | The API key is read-only. | Create a key with **write** permission. |
+| `403` "cannot be provisioned" | The account belongs to another organization. | Use a different email address. |
 | `404` from img-man | The API key does not belong to any organization. | Re-issue the key. |
 | Blank iframe | Token missing, expired, or not URL-encoded. | `encodeURIComponent(token)`. Mint a fresh one. |
 | Iframe refuses to load | Your origin is not allowed to frame img-man. | Add it under **Settings → Integrations → Allowed origins**. |
