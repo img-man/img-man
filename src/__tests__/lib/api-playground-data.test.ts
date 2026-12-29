@@ -21,6 +21,7 @@ describe('api playground contract data', () => {
       'mimeType',
       'sort',
       'sortDir',
+    'includeSubfolders',
     ]);
   });
 

@@ -12,6 +12,8 @@ import { connectToDatabase } from '@/lib/db';
 import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
 import { Asset } from '@/models';
 import { getSignedDownloadUrl } from '@/lib/storage';
+import { getPublicAssetUrl } from '@/lib/asset-url';
+import { checkFolder } from '@/lib/v1-helpers';
 
 interface RouteContext {
  params: Promise<{ id: string }>;
@@ -58,6 +60,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
  height: asset.height,
  sizeBytes: asset.sizeBytes,
  url,
+ publicUrl: getPublicAssetUrl(String(asset._id)),
  thumbnailUrl,
  tags: asset.tags,
  userTags: asset.userTags,
@@ -84,8 +87,12 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
  if (typeof body.name === 'string' && body.name.trim()) {
  update.name = body.name.trim();
  }
+ if (body.folderId) {
+ const folderError = await checkFolder(req, auth, body.folderId);
+ if (folderError) return folderError;
+ }
  if (body.folderId !== undefined) {
- update.folderId = body.folderId || null;
+update.folderId = body.folderId || null;
  }
  if (Array.isArray(body.tags)) {
  update.tags = body.tags;

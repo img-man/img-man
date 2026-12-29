@@ -65,7 +65,7 @@ describe('REST API v1 — Assets', () => {
  vi.clearAllMocks();
  mockAuth.mockResolvedValue(AUTH_CTX);
  mockOrgFindById.mockReturnValue({
- lean: vi.fn().mockResolvedValue({ slug: 'acme' }),
+ lean: vi.fn().mockResolvedValue({ slug: 'acme', ownerId: 'owner1' }),
  });
  });
 

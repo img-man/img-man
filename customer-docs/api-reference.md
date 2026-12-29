@@ -50,10 +50,10 @@ This page gives you the fastest path to the img-man REST API: how to authenticat
 | Area | Endpoints |
 | --- | --- |
 | Assets | `GET/POST /api/v1/assets`, `GET/PATCH/DELETE /api/v1/assets/:id` |
-| Folders | `GET/POST /api/v1/folders`, `GET/PATCH/DELETE /api/v1/folders/:id` |
+| Folders | `GET/POST /api/v1/folders`, `PATCH/DELETE /api/v1/folders/:id` |
+| Uploads | `POST /api/v1/upload/signed-url` |
 | Shares | `GET/POST /api/v1/shares`, `GET/PATCH/DELETE /api/v1/shares/:token` |
 | Faces | `GET /api/v1/faces`, `GET/PATCH /api/v1/faces/:faceHash`, `POST /api/v1/faces/search` |
-| Team | `GET /api/v1/team`, `POST /api/v1/team/invite`, `PATCH/DELETE /api/v1/team/:memberId` |
 | AI | `POST /api/v1/ai/{operation}` for generate, remove-object, retouch, bg-remove, upscale, and expand |
 
 ## Common examples
@@ -70,10 +70,23 @@ curl -H "Authorization: Bearer IM_KEY_..." \
 Common query parameters for `GET /api/v1/assets`:
 
 - `q` — full-text asset search.
-- `folderId` — restrict results to one folder.
+- `folderId` (or `folder`) — restrict results to one folder.
+- `includeSubfolders=true` — with a folder, include every folder below it.
 - `mimeType` — prefix match such as `image/` or `image/png`.
 - `page` and `limit` — pagination controls.
 - `sort` and `sortDir` — supported sort fields are `createdAt`, `name`, `sizeBytes`, and `updatedAt`.
+
+An unknown query parameter or a malformed folder id is answered with `400`.
+
+### List the folders inside a folder
+
+```bash
+curl -H "Authorization: Bearer IM_KEY_..." \
+   "https://<your-imageman-host>/api/v1/folders?parent=6650f1a2b3c4d5e6f7890100"
+```
+
+This returns the direct children only. Add `recursive=true` for everything below
+the folder. `parentId` works the same as `parent`.
 
 ### Get a transform URL for an asset
 

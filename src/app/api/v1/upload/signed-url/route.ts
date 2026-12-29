@@ -14,6 +14,8 @@ import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/a
 import { Asset, Organization } from '@/models';
 import { getSignedDownloadUrl, getSignedUploadUrl } from '@/lib/storage';
 import { getPublicAssetUrl } from '@/lib/asset-url';
+import { getFileCategory } from '@/lib/file-types';
+import { apiError, checkFolder, isBlockedFileName, sanitizeFileName } from '@/lib/v1-helpers';
 
 export async function OPTIONS(req: NextRequest) {
  const res = new NextResponse(null, { status: 204 });
@@ -43,9 +45,26 @@ export async function POST(req: NextRequest) {
  );
  }
 
+ const name = sanitizeFileName(fileName);
+ if (!name) return apiError(req, auth, 400, 'fileName is invalid');
+ if (isBlockedFileName(name)) {
+ return apiError(req, auth, 400, 'This file type is not allowed');
+ }
+ if (sizeBytes !== undefined && !(Number.isFinite(sizeBytes) && sizeBytes >= 0)) {
+ return apiError(req, auth, 400, 'sizeBytes must be a positive number');
+ }
+ if (folderId) {
+ const folderError = await checkFolder(req, auth, folderId);
+ if (folderError) return folderError;
+ }
+
  const org = await Organization.findById(auth.orgId).lean();
+ const uploaderId = auth.userId ?? org?.ownerId?.toString();
+ if (!uploaderId) {
+ return apiError(req, auth, 400, 'Unable to resolve the uploader', 'MISSING_OWNER');
+ }
  const slug = org?.slug ?? auth.orgId;
- const storageKey = `uploads/${slug}/${Date.now()}-${fileName}`;
+ const storageKey = `uploads/${slug}/${Date.now()}-${name}`;
 
  const uploadUrl = await getSignedUploadUrl(storageKey, contentType, undefined, undefined, String(auth.orgId));
  const url = await getSignedDownloadUrl(storageKey, 3600, undefined, String(auth.orgId));
@@ -54,13 +73,15 @@ export async function POST(req: NextRequest) {
  const asset = await Asset.create({
  orgId: auth.orgId,
  folderId: folderId || null,
- name: fileName,
+ name,
+ originalName: name,
  storageKey,
+ fileCategory: getFileCategory(contentType),
  mimeType: contentType,
  sizeBytes: sizeBytes ?? 0,
  tags: [],
- createdById: null,
- });
+ uploadedById: uploaderId,
+});
 
  const publicUrl = getPublicAssetUrl(String(asset._id));
 

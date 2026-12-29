@@ -17,6 +17,24 @@ import {
 import { Asset, Organization } from '@/models';
 import { getSignedDownloadUrl, getSignedUploadUrl } from '@/lib/storage';
 import mongoose from 'mongoose';
+import { getPublicAssetUrl } from '@/lib/asset-url';
+import { getFileCategory } from '@/lib/file-types';
+import { safeFetch } from '@/lib/safe-fetch';
+import {
+  apiError,
+  checkFolder,
+  folderSubtreeIds,
+  isBlockedFileName,
+  rejectUnknownParams,
+  sanitizeFileName,
+} from '@/lib/v1-helpers';
+
+const MAX_IMPORT_BYTES = 50 * 1024 * 1024;
+
+const LIST_PARAMS = [
+  'folderId', 'folder', 'includeSubfolders', 'q', 'sort', 'sortDir',
+  'mimeType', 'page', 'limit', 'includeStats',
+];
 
 export async function OPTIONS(req: NextRequest) {
   const res = new NextResponse(null, { status: 204 });
@@ -29,9 +47,17 @@ export async function GET(req: NextRequest) {
 
   await connectToDatabase();
 
+  const paramError = rejectUnknownParams(req, auth, LIST_PARAMS);
+  if (paramError) return paramError;
+
   const { searchParams } = req.nextUrl;
-  const folderId = searchParams.get('folderId') || undefined;
-  const q = searchParams.get('q')?.trim() || undefined;
+  const folderId =
+    searchParams.get('folderId') || searchParams.get('folder') || undefined;
+  if (folderId) {
+    const folderError = await checkFolder(req, auth, folderId);
+    if (folderError) return folderError;
+  }
+const q = searchParams.get('q')?.trim() || undefined;
   const sortField = searchParams.get('sort') || 'createdAt';
   const sortDir = searchParams.get('sortDir') === 'asc' ? 1 : -1;
   const mimeType = searchParams.get('mimeType') || undefined;
@@ -46,12 +72,20 @@ export async function GET(req: NextRequest) {
     isDeleted: { $ne: true },
   };
   if (folderId) filter.folderId = folderId;
-  if (mimeType) filter.mimeType = { $regex: `^${mimeType}` };
+  if (mimeType) {
+    const prefix = mimeType.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.mimeType = { $regex: `^${prefix}` };
+  }
   if (q) filter.$text = { $search: q };
 
   // Enforce API key folder scope
   const scopeError = await applyFolderScope(auth, filter, 'asset');
   if (scopeError) return scopeError;
+
+  // After the scope check: everything under an allowed folder is allowed too.
+  if (folderId && searchParams.get('includeSubfolders') === 'true') {
+    filter.folderId = { $in: await folderSubtreeIds(auth.orgId, folderId) };
+  }
 
   const allowedSortFields = ['createdAt', 'name', 'sizeBytes', 'updatedAt'];
   const safeSortField = allowedSortFields.includes(sortField)
@@ -80,12 +114,14 @@ export async function GET(req: NextRequest) {
           if (typeof aggFilter.orgId === 'string') {
             aggFilter.orgId = new mongoose.Types.ObjectId(aggFilter.orgId);
           }
+          const toId = (id: string) => new mongoose.Types.ObjectId(id);
           if (typeof aggFilter.folderId === 'string') {
-            aggFilter.folderId = new mongoose.Types.ObjectId(
-              aggFilter.folderId,
-            );
+            aggFilter.folderId = toId(aggFilter.folderId);
+          } else if (aggFilter.folderId) {
+            const { $in } = aggFilter.folderId as { $in: string[] };
+            aggFilter.folderId = { $in: $in.map(toId) };
           }
-          return Asset.aggregate([
+return Asset.aggregate([
             { $match: aggFilter },
             { $group: { _id: null, totalSizeBytes: { $sum: '$sizeBytes' } } },
           ]);
@@ -108,6 +144,7 @@ export async function GET(req: NextRequest) {
         height: a.height,
         sizeBytes: a.sizeBytes,
         url,
+        publicUrl: getPublicAssetUrl(String(a._id)),
         thumbnailBase64: a.thumbnailBase64 || null,
         tags: a.tags,
         folderId: a.folderId ? String(a.folderId) : null,
@@ -136,55 +173,66 @@ export async function POST(req: NextRequest) {
   await connectToDatabase();
 
   const body = await req.json();
-  const { name, folderId, tags, url: importUrl } = body;
+  const { folderId, tags, url: importUrl } = body;
 
-  if (!name || typeof name !== 'string') {
-    return NextResponse.json(
-      { error: 'name is required', code: 'VALIDATION_ERROR' },
-      { status: 400 },
-    );
+  if (!body.name || typeof body.name !== 'string') {
+    return apiError(req, auth, 400, 'name is required');
   }
+  const name = sanitizeFileName(body.name);
+  if (!name) return apiError(req, auth, 400, 'name is invalid');
+  if (isBlockedFileName(name)) {
+    return apiError(req, auth, 400, 'This file type is not allowed');
+  }
+  if (folderId) {
+    const folderError = await checkFolder(req, auth, folderId);
+    if (folderError) return folderError;
+  }
+
+  const org = await Organization.findById(auth.orgId).lean();
+  const uploaderId = auth.userId ?? org?.ownerId?.toString();
+  if (!uploaderId) {
+    return apiError(req, auth, 400, 'Unable to resolve the uploader', 'MISSING_OWNER');
+  }
+  const slug = org?.slug ?? auth.orgId;
+  const storageKey = `uploads/${slug}/${Date.now()}-${name}`;
+  const record = {
+    orgId: auth.orgId,
+    folderId: folderId || null,
+    name,
+    originalName: name,
+    storageKey,
+    tags: tags ?? [],
+    uploadedById: uploaderId,
+  };
 
   // If importing from URL
   if (importUrl) {
-    const fetchRes = await fetch(importUrl);
-    if (!fetchRes.ok) {
-      return NextResponse.json(
-        { error: 'Failed to fetch image from URL', code: 'IMPORT_FAILED' },
-        { status: 400 },
-      );
+    let file: Awaited<ReturnType<typeof safeFetch>>;
+    try {
+      file = await safeFetch(String(importUrl), { maxBytes: MAX_IMPORT_BYTES });
+    } catch {
+      return apiError(req, auth, 400, 'Failed to fetch image from URL', 'IMPORT_FAILED');
+    }
+    const { contentType, buffer } = file;
+    if (!contentType.startsWith('image/')) {
+      return apiError(req, auth, 400, 'The URL is not an image', 'IMPORT_FAILED');
     }
 
-    const contentType =
-      fetchRes.headers.get('content-type') ?? 'application/octet-stream';
-    const buffer = Buffer.from(await fetchRes.arrayBuffer());
     const { uploadBuffer } = await import('@/lib/storage');
-
-    const org = await Organization.findById(auth.orgId).lean();
-    const slug = org?.slug ?? auth.orgId;
-    const effectiveUserId = auth.userId ?? org?.ownerId?.toString() ?? null;
-    const storageKey = `uploads/${slug}/${Date.now()}-${name}`;
     await uploadBuffer(storageKey, buffer, contentType, undefined, undefined, auth.orgId);
 
     const asset = await Asset.create({
-      orgId: auth.orgId,
-      folderId: folderId || null,
-      name,
-      originalName: name,
-      storageKey,
+      ...record,
       mimeType: contentType,
+      fileCategory: getFileCategory(contentType),
       sizeBytes: buffer.length,
-      tags: tags ?? [],
-      uploadedById: effectiveUserId,
-      createdById: effectiveUserId,
     });
 
     const url = await getSignedDownloadUrl(storageKey, 3600, undefined, auth.orgId);
+    const publicUrl = getPublicAssetUrl(String(asset._id));
 
     const res = NextResponse.json(
-      {
-        asset: { ...asset.toObject(), url },
-      },
+      { asset: { ...asset.toObject(), url, publicUrl } },
       { status: 201 },
     );
     return addCorsHeaders(res, req.headers.get('origin'), auth.allowedDomains);
@@ -192,23 +240,13 @@ export async function POST(req: NextRequest) {
 
   // Otherwise, return a signed upload URL for direct upload
   const contentType = body.contentType ?? 'application/octet-stream';
-  const org = await Organization.findById(auth.orgId).lean();
-  const slug = org?.slug ?? auth.orgId;
-  const effectiveUserId = auth.userId ?? org?.ownerId?.toString() ?? null;
-  const storageKey = `uploads/${slug}/${Date.now()}-${name}`;
   const uploadUrl = await getSignedUploadUrl(storageKey, contentType, undefined, undefined, auth.orgId);
 
   const asset = await Asset.create({
-    orgId: auth.orgId,
-    folderId: folderId || null,
-    name,
-    originalName: name,
-    storageKey,
+    ...record,
     mimeType: contentType,
+    fileCategory: getFileCategory(contentType),
     sizeBytes: body.sizeBytes ?? 0,
-    tags: tags ?? [],
-    uploadedById: effectiveUserId,
-    createdById: effectiveUserId,
   });
 
   const res = NextResponse.json(
@@ -216,6 +254,7 @@ export async function POST(req: NextRequest) {
       assetId: String(asset._id),
       uploadUrl,
       storageKey,
+      publicUrl: getPublicAssetUrl(String(asset._id)),
     },
     { status: 201 },
   );

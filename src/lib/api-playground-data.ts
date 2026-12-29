@@ -86,26 +86,6 @@ const MOCK_JOB = {
  completedAt: '2024-12-15T10:31:05.000Z',
 };
 
-const MOCK_TEAM_MEMBER = {
- _id: '6650f1a2b3c4d5e6f7890300',
- userId: '6650f1a2b3c4d5e6f7890301',
- email: 'designer@example.com',
- name: 'Jane Designer',
- role: 'editor',
- status: 'active',
- joinedAt: '2024-12-05T09:00:00.000Z',
- lastActiveAt: '2024-12-15T11:00:00.000Z',
-};
-
-const MOCK_ACCESS_RULE = {
- _id: '6650f1a2b3c4d5e6f7890310',
- memberId: '6650f1a2b3c4d5e6f7890300',
- resource: 'folder',
- resourceId: '6650f1a2b3c4d5e6f7890100',
- permission: 'edit',
- createdAt: '2024-12-06T10:00:00.000Z',
-};
-
 const MOCK_SHARE_LINK = {
  _id: '6650f1a2b3c4d5e6f7890400',
  token: 'sk_live_abc123def456',
@@ -199,6 +179,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  default: 'desc',
  example: 'desc',
  },
+  { name: 'includeSubfolders', in: 'query', type: 'boolean', required: false, description: 'With folderId, also list assets in every folder below it' },
  ],
  permission: 'read',
  mockResponse: {
@@ -287,13 +268,9 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  path: '/api/v1/assets',
  summary: 'Upload asset from URL',
  description:
- 'Ingest an image from a remote URL. The server downloads, processes, and stores the asset.',
+ 'Ingest an image from a public URL. Add folderId to place it in a folder.',
  params: [],
- sampleBody: {
- url: 'https://images.unsplash.com/photo-example.jpg',
- folder: '6650f1a2b3c4d5e6f7890100',
- tags: ['imported', 'unsplash'],
- },
+ sampleBody: { name: 'photo.jpg', url: 'https://images.unsplash.com/photo-example.jpg', tags: ['imported'] },
  permission: 'write',
  mockResponse: {
  status: 201,
@@ -313,7 +290,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  path: '/api/v1/assets/:id',
  summary: 'Update asset metadata',
  description:
- 'Update tags, filename, or move the asset to a different folder.',
+ 'Update the name or tags, or move the asset by sending folderId.',
  params: [
  {
  name: 'id',
@@ -324,10 +301,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  example: '6650f1a2b3c4d5e6f7890123',
  },
  ],
- sampleBody: {
- tags: ['hero', 'banner', 'homepage', 'featured'],
- folder: '6650f1a2b3c4d5e6f7890100',
- },
+ sampleBody: { name: 'hero-banner.jpg', tags: ['hero', 'banner', 'featured'] },
  permission: 'write',
  mockResponse: {
  status: 200,
@@ -345,7 +319,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  path: '/api/v1/assets/:id',
  summary: 'Delete asset',
  description:
- 'Permanently delete an asset and its CDN file. This action cannot be undone.',
+ 'Soft-delete an asset. It moves to the trash.',
  params: [
  {
  name: 'id',
@@ -377,16 +351,17 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  path: '/api/v1/folders',
  summary: 'List folders',
  description:
- 'Retrieve all folders for the workspace as a flat list. Use `parent` param to get children of a specific folder.',
+ 'List folders as a flat list. With parent, only its direct children, or everything below it with recursive=true.',
  params: [
  {
  name: 'parent',
  in: 'query',
  type: 'string',
  required: false,
- description: 'Parent folder ID (null for root)',
- example: '',
+ description: 'Parent folder ID',
  },
+  { name: 'recursive', in: 'query', type: 'boolean', required: false, description: 'With parent, include every folder below it' },
+  { name: 'accessMode', in: 'query', type: 'string', required: false, description: 'restricted or flexible' },
  ],
  permission: 'read',
  mockResponse: {
@@ -421,9 +396,9 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  path: '/api/v1/folders',
  summary: 'Create folder',
  description:
- 'Create a new folder. Optionally nest under a parent folder.',
+ 'Create a new folder. Add parentId to nest it under another.',
  params: [],
- sampleBody: { name: 'Campaign Q1', parent: '6650f1a2b3c4d5e6f7890100' },
+ sampleBody: { name: 'Campaign Q1' },
  permission: 'write',
  mockResponse: {
  status: 201,
@@ -444,8 +419,8 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  id: 'update-folder',
  method: 'PATCH',
  path: '/api/v1/folders/:id',
- summary: 'Rename / move folder',
- description: 'Update folder name or move it to a different parent.',
+ summary: 'Rename folder',
+ description: 'Update the folder name or access mode.',
  params: [
  {
  name: 'id',
@@ -485,7 +460,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  example: '6650f1a2b3c4d5e6f7890100',
  },
  ],
- permission: 'delete',
+ permission: 'write',
  mockResponse: {
  status: 200,
  body: { success: true, message: 'Folder deleted successfully' },
@@ -503,16 +478,12 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'presigned-upload',
  method: 'POST',
- path: '/api/v1/upload',
+ path: '/api/v1/upload/signed-url',
  summary: 'Get presigned upload URL',
  description:
- 'Request a presigned GCP Storage URL for direct file upload. After uploading, the asset is automatically processed and indexed.',
+ 'Get a signed URL and upload the file to it with PUT. Add folderId to place it in a folder.',
  params: [],
- sampleBody: {
- filename: 'product-shot.png',
- contentType: 'image/png',
- folder: '6650f1a2b3c4d5e6f7890100',
- },
+ sampleBody: { fileName: 'product-shot.png', contentType: 'image/png', sizeBytes: 245760 },
  permission: 'write',
  mockResponse: {
  status: 200,
@@ -521,87 +492,6 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  'https://storage.googleapis.com/im-uploads/ws_abc/tmp/product-shot.png?X-Goog-Signature=abc123...',
  assetId: '6650f1a2b3c4d5e6f789aaaa',
  expiresAt: '2024-12-15T11:00:00.000Z',
- },
- },
- },
- ],
- },
-
- // ── Transforms ─────────────────────────────────────────
- {
- name: 'Transforms',
- icon: '🔄',
- description: 'Generate optimized & transformed image URLs on the fly.',
- endpoints: [
- {
- id: 'get-transform',
- method: 'GET',
- path: '/api/v1/transform',
- summary: 'Get transformed image URL',
- description:
- 'Generate a CDN URL with on-the-fly transformations: resize, crop, format conversion, quality adjustment.',
- params: [
- {
- name: 'assetId',
- in: 'query',
- type: 'string',
- required: true,
- description: 'Asset ID to transform',
- example: '6650f1a2b3c4d5e6f7890123',
- },
- {
- name: 'w',
- in: 'query',
- type: 'number',
- required: false,
- description: 'Target width in pixels',
- example: '800',
- },
- {
- name: 'h',
- in: 'query',
- type: 'number',
- required: false,
- description: 'Target height in pixels',
- example: '600',
- },
- {
- name: 'q',
- in: 'query',
- type: 'number',
- required: false,
- description: 'Quality (1-100)',
- default: '80',
- example: '85',
- },
- {
- name: 'f',
- in: 'query',
- type: 'string',
- required: false,
- description: 'Output format (webp, avif, jpeg, png)',
- example: 'webp',
- },
- {
- name: 'fit',
- in: 'query',
- type: 'string',
- required: false,
- description:
- 'Resize fit mode (cover, contain, fill, inside, outside)',
- default: 'cover',
- example: 'cover',
- },
- ],
- permission: 'transform',
- mockResponse: {
- status: 200,
- body: {
- url: 'https://cdn.example.com/ws_abc/tr:w-800,h-600,q-85,f-webp/hero-banner.jpg',
- width: 800,
- height: 600,
- format: 'webp',
- estimatedSize: 48200,
  },
  },
  },
@@ -618,12 +508,12 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'ai-auto-tag',
  method: 'POST',
- path: '/api/v1/ai',
+ path: '/api/v1/ai/auto-tag',
  summary: 'Auto-tag image',
  description:
  'Analyze an image with Vertex AI Vision to generate descriptive tags automatically.',
  params: [],
- sampleBody: { action: 'auto-tag', assetId: '6650f1a2b3c4d5e6f7890123' },
+ sampleBody: { assetId: '6650f1a2b3c4d5e6f7890123' },
  permission: 'ai',
  mockResponse: {
  status: 202,
@@ -641,14 +531,11 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'ai-bg-remove',
  method: 'POST',
- path: '/api/v1/ai',
+ path: '/api/v1/ai/bg-remove',
  summary: 'Remove background',
  description: 'Remove the background of an image using AI segmentation.',
  params: [],
- sampleBody: {
- action: 'bg-remove',
- assetId: '6650f1a2b3c4d5e6f7890123',
- },
+ sampleBody: { assetId: '6650f1a2b3c4d5e6f7890123' },
  permission: 'ai',
  mockResponse: {
  status: 202,
@@ -667,16 +554,12 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'ai-upscale',
  method: 'POST',
- path: '/api/v1/ai',
+ path: '/api/v1/ai/upscale',
  summary: 'Upscale image',
  description:
  'Upscale an image to 2x or 4x resolution using AI super-resolution.',
  params: [],
- sampleBody: {
- action: 'upscale',
- assetId: '6650f1a2b3c4d5e6f7890123',
- scale: 2,
- },
+ sampleBody: { assetId: '6650f1a2b3c4d5e6f7890123', scaleFactor: 2 },
  permission: 'ai',
  mockResponse: {
  status: 202,
@@ -695,17 +578,12 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'ai-expand',
  method: 'POST',
- path: '/api/v1/ai',
+ path: '/api/v1/ai/expand',
  summary: 'Outpaint / expand image',
  description:
  'Expand an image canvas using AI outpainting (generative fill).',
  params: [],
- sampleBody: {
- action: 'expand',
- assetId: '6650f1a2b3c4d5e6f7890123',
- direction: 'right',
- amount: 256,
- },
+ sampleBody: { assetId: '6650f1a2b3c4d5e6f7890123', direction: 'right', targetWidth: 1536, targetHeight: 1024 },
  permission: 'ai',
  mockResponse: {
  status: 202,
@@ -724,17 +602,12 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'ai-generate',
  method: 'POST',
- path: '/api/v1/ai',
+ path: '/api/v1/ai/generate',
  summary: 'Generate image from prompt',
  description:
  'Generate a new image from a text prompt using Vertex AI Imagen.',
  params: [],
- sampleBody: {
- action: 'generate',
- prompt: 'A futuristic cityscape at sunset, digital art',
- width: 1024,
- height: 1024,
- },
+ sampleBody: { prompt: 'A futuristic cityscape at sunset, digital art', width: 1024, height: 1024 },
  permission: 'ai',
  mockResponse: {
  status: 202,
@@ -753,13 +626,13 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'ai-job-status',
  method: 'GET',
- path: '/api/v1/ai/:jobId',
+ path: '/api/v1/ai/jobs/:id',
  summary: 'Get AI job status',
  description:
  'Poll the status of an asynchronous AI job. Returns result when completed.',
  params: [
  {
- name: 'jobId',
+ name: 'id',
  in: 'path',
  type: 'string',
  required: true,
@@ -776,235 +649,6 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  ],
  },
 
- // ── Teams ──────────────────────────────────────────────
- {
- name: 'Teams',
- icon: '👥',
- description:
- 'Manage workspace team members, invitations, roles, and granular access rules.',
- endpoints: [
- {
- id: 'list-members',
- method: 'GET',
- path: '/api/v1/team',
- summary: 'List team members',
- description:
- 'Retrieve all team members in the current workspace, including their roles and status.',
- params: [
- {
- name: 'status',
- in: 'query',
- type: 'string',
- required: false,
- description: 'Filter by status (active, pending, suspended)',
- example: 'active',
- },
- {
- name: 'role',
- in: 'query',
- type: 'string',
- required: false,
- description: 'Filter by role (owner, admin, editor, viewer)',
- example: 'editor',
- },
- ],
- permission: 'admin',
- mockResponse: {
- status: 200,
- body: {
- members: [
- MOCK_TEAM_MEMBER,
- {
- ...MOCK_TEAM_MEMBER,
- _id: '6650f1a2b3c4d5e6f7890302',
- email: 'viewer@example.com',
- name: 'Bob Viewer',
- role: 'viewer',
- },
- ],
- total: 2,
- },
- },
- },
- {
- id: 'invite-member',
- method: 'POST',
- path: '/api/v1/team/invite',
- summary: 'Invite a team member',
- description:
- 'Send an invitation email to add a new member to the workspace with a specified role.',
- params: [],
- sampleBody: {
- email: 'newuser@example.com',
- role: 'editor',
- message: 'Welcome to the team!',
- },
- permission: 'admin',
- mockResponse: {
- status: 201,
- body: {
- invitation: {
- _id: '6650f1a2b3c4d5e6f7890303',
- email: 'newuser@example.com',
- role: 'editor',
- status: 'pending',
- invitedBy: '6650f1a2b3c4d5e6f7890301',
- expiresAt: '2025-01-15T00:00:00.000Z',
- createdAt: '2024-12-15T12:00:00.000Z',
- },
- message: 'Invitation sent successfully',
- },
- },
- },
- {
- id: 'update-member',
- method: 'PATCH',
- path: '/api/v1/team/:memberId',
- summary: 'Update member role',
- description:
- "Update a team member's role or status. Only admins and owners can modify roles.",
- params: [
- {
- name: 'memberId',
- in: 'path',
- type: 'string',
- required: true,
- description: 'Team member ID',
- example: '6650f1a2b3c4d5e6f7890300',
- },
- ],
- sampleBody: { role: 'admin' },
- permission: 'admin',
- mockResponse: {
- status: 200,
- body: {
- member: { ...MOCK_TEAM_MEMBER, role: 'admin' },
- message: 'Member updated',
- },
- },
- },
- {
- id: 'remove-member',
- method: 'DELETE',
- path: '/api/v1/team/:memberId',
- summary: 'Remove team member',
- description:
- 'Remove a member from the workspace. Cannot remove the workspace owner.',
- params: [
- {
- name: 'memberId',
- in: 'path',
- type: 'string',
- required: true,
- description: 'Team member ID',
- example: '6650f1a2b3c4d5e6f7890300',
- },
- ],
- permission: 'admin',
- mockResponse: {
- status: 200,
- body: { message: 'Member removed from workspace' },
- },
- },
- {
- id: 'add-access-rule',
- method: 'POST',
- path: '/api/v1/team/:memberId/access-rules',
- summary: 'Add access rule',
- description:
- 'Create a granular access rule for a team member on a specific folder or asset.',
- params: [
- {
- name: 'memberId',
- in: 'path',
- type: 'string',
- required: true,
- description: 'Team member ID',
- example: '6650f1a2b3c4d5e6f7890300',
- },
- ],
- sampleBody: {
- resource: 'folder',
- resourceId: '6650f1a2b3c4d5e6f7890100',
- permission: 'edit',
- },
- permission: 'admin',
- mockResponse: {
- status: 201,
- body: {
- rule: MOCK_ACCESS_RULE,
- message: 'Access rule created',
- },
- },
- },
- {
- id: 'update-access-rule',
- method: 'PUT',
- path: '/api/v1/team/:memberId/access-rules/:ruleId',
- summary: 'Update access rule',
- description: "Modify an existing access rule's permission level.",
- params: [
- {
- name: 'memberId',
- in: 'path',
- type: 'string',
- required: true,
- description: 'Team member ID',
- example: '6650f1a2b3c4d5e6f7890300',
- },
- {
- name: 'ruleId',
- in: 'path',
- type: 'string',
- required: true,
- description: 'Access rule ID',
- example: '6650f1a2b3c4d5e6f7890310',
- },
- ],
- sampleBody: { permission: 'view' },
- permission: 'admin',
- mockResponse: {
- status: 200,
- body: {
- rule: { ...MOCK_ACCESS_RULE, permission: 'view' },
- message: 'Access rule updated',
- },
- },
- },
- {
- id: 'delete-access-rule',
- method: 'DELETE',
- path: '/api/v1/team/:memberId/access-rules/:ruleId',
- summary: 'Delete access rule',
- description:
- 'Remove a granular access rule. The member will fall back to their workspace-level role.',
- params: [
- {
- name: 'memberId',
- in: 'path',
- type: 'string',
- required: true,
- description: 'Team member ID',
- example: '6650f1a2b3c4d5e6f7890300',
- },
- {
- name: 'ruleId',
- in: 'path',
- type: 'string',
- required: true,
- description: 'Access rule ID',
- example: '6650f1a2b3c4d5e6f7890310',
- },
- ],
- permission: 'admin',
- mockResponse: {
- status: 200,
- body: { message: 'Access rule deleted' },
- },
- },
- ],
- },
-
  // ── Sharing ────────────────────────────────────────────
  {
  name: 'Sharing',
@@ -1015,7 +659,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'list-share-links',
  method: 'GET',
- path: '/api/v1/share-links',
+ path: '/api/v1/shares',
  summary: 'List share links',
  description:
  'Retrieve all active share links in the workspace. Supports filtering by target type.',
@@ -1038,7 +682,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  example: 'true',
  },
  ],
- permission: 'share',
+ permission: 'read',
  mockResponse: {
  status: 200,
  body: {
@@ -1061,20 +705,13 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'create-share-link',
  method: 'POST',
- path: '/api/v1/share',
+ path: '/api/v1/shares',
  summary: 'Create share link',
  description:
- 'Generate a new share link for an asset or folder. Optionally set a password, expiry date, and access limit.',
+ 'Generate a new share link for an asset or folder. Optionally set a password, expiresIn and maxDownloads.',
  params: [],
- sampleBody: {
- targetType: 'folder',
- targetId: '6650f1a2b3c4d5e6f7890100',
- permission: 'view',
- expiresAt: '2025-03-15T00:00:00.000Z',
- password: null,
- maxAccess: 100,
- },
- permission: 'share',
+ sampleBody: { targetType: 'folder', targetId: '6650f1a2b3c4d5e6f7890100', permission: 'view', expiresIn: 'never', maxDownloads: 100 },
+ permission: 'write',
  mockResponse: {
  status: 201,
  body: {
@@ -1087,10 +724,10 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'resolve-share-link',
  method: 'GET',
- path: '/api/v1/share/:token',
- summary: 'Resolve share link',
+ path: '/api/v1/shares/:token',
+ summary: 'Get share link',
  description:
- 'Resolve a share token to its target resource. Returns shared assets or folder contents. May require a password.',
+ 'Get the settings and target of one of your share links.',
  params: [
  {
  name: 'token',
@@ -1099,14 +736,6 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  required: true,
  description: 'Share link token',
  example: 'sk_live_abc123def456',
- },
- {
- name: 'password',
- in: 'query',
- type: 'string',
- required: false,
- description: 'Password if link is protected',
- example: 'secret123',
  },
  ],
  permission: 'read',
@@ -1126,7 +755,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  id: 'revoke-share-link',
  method: 'DELETE',
- path: '/api/v1/share/:token',
+ path: '/api/v1/shares/:token',
  summary: 'Revoke share link',
  description:
  'Permanently deactivate a share link. The link will no longer be accessible.',
@@ -1140,7 +769,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  example: 'sk_live_abc123def456',
  },
  ],
- permission: 'share',
+ permission: 'write',
  mockResponse: {
  status: 200,
  body: { message: 'Share link revoked' },
