@@ -22,6 +22,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Asset responses include `publicUrl`.
 
 ### Security
+- Share link passwords are now required by the server, not only by the share page.
 - Folder shares could be browsed outside the shared folder.
 - A folder limit on an API key was never saved. It is now saved and enforced on
   the v1 API. **Re-issue any key you meant to limit:** existing keys have no

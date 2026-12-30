@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
  if (targetType) filter.targetType = targetType;
 
  const [links, total] = await Promise.all([
- ShareLink.find(filter)
+ ShareLink.find(filter, '+password')
  .sort({ createdAt: -1 })
  .skip(skip)
  .limit(limit)
@@ -59,8 +59,11 @@ export async function GET(req: NextRequest) {
  .lean();
  targetNames = assets.map((a) => a.name);
  }
- return {
- ...link,
+ // The hash is loaded only to report whether there is one.
+        const { password, ...rest } = link;
+        return {
+ ...rest,
+          hasPassword: !!password,
  _id: String(link._id),
  targetName,
  targetNames,
@@ -187,9 +190,12 @@ export async function POST(req: NextRequest) {
 
  const shareUrl = `${process.env.NEXTAUTH_URL || 'http://localhost:4000'}/s/${token}`;
 
+ // The hash must not leave the server.
+ const { password: hash, ...rest } = link.toObject();
+
  return NextResponse.json(
  {
- link: { ...link.toObject(), _id: String(link._id) },
+ link: { ...rest, hasPassword: !!hash, _id: String(link._id) },
  shareUrl,
  },
  { status: 201 },

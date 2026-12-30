@@ -201,7 +201,7 @@ describe('V1 Shares API', () => {
  await GET(makeGetReq({ targetType: 'asset' }));
 
  expect(mockShareFind).toHaveBeenCalledWith(
- expect.objectContaining({ targetType: 'asset' }),
+ expect.objectContaining({ targetType: 'asset' }), '+password',
  );
  });
  });

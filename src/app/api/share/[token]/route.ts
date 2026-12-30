@@ -18,7 +18,7 @@ export async function GET(_req: NextRequest, context: RouteContext) {
  const { token } = await context.params;
  await connectToDatabase();
 
- const link = await ShareLink.findOne({ token }).lean();
+ const link = await ShareLink.findOne({ token }, '+password').lean();
 
  if (!link) {
  return NextResponse.json(

@@ -129,9 +129,20 @@ export default function SharePage() {
  const url = folderId
  ? `/api/share/${token}/assets?folderId=${folderId}`
  : `/api/share/${token}/assets`;
- const res = await fetch(url);
+ const res = await fetch(
+          url,
+          password
+            ? { headers: { 'x-share-password': encodeURIComponent(password) } }
+            : undefined,
+        );
  const data = await res.json();
 
+ if (res.status === 429) {
+ // Back to the gate, so the visitor can try again.
+ setPasswordError('Too many attempts. Try again in a minute.');
+ setPhase('password');
+ return;
+ }
  if (!res.ok) {
  setErrorMessage(data.error ?? 'Failed to load content');
  setPhase('error');
@@ -150,7 +161,7 @@ export default function SharePage() {
  setPhase('error');
  }
  },
- [token],
+ [token, password],
  );
 
  useEffect(() => {
@@ -172,7 +183,11 @@ export default function SharePage() {
  const data = await res.json();
 
  if (!res.ok || !data.valid) {
- setPasswordError('Incorrect password');
+ setPasswordError(
+          res.status === 429
+            ? 'Too many attempts. Try again in a minute.'
+            : 'Incorrect password',
+        );
  return;
  }
 
@@ -266,6 +281,7 @@ export default function SharePage() {
  value={password}
  onChange={(e) => setPassword(e.target.value)}
  onKeyDown={(e) => e.key === 'Enter' && handlePasswordSubmit()}
+ disabled={verifying}
  placeholder="Enter password"
  className="w-full rounded-lg border border-dash-border px-3 py-2.5 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
  autoFocus

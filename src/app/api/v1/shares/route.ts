@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
  }
 
  const [links, total] = await Promise.all([
- ShareLink.find(filter)
+ ShareLink.find(filter, '+password')
  .sort({ createdAt: -1 })
  .skip(skip)
  .limit(limit)
