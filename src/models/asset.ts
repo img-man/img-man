@@ -60,6 +60,10 @@ export interface IAsset extends Document {
   variants: IAssetVariant[];
   edits: IAssetEdit[];
   customMetadata: Record<string, string>;
+  /** Number of the version the file fields above mirror. Unset means 1. */
+  currentVersion?: number;
+  /** A replacement upload that has not been confirmed yet. */
+  pendingReplace?: { storageKey: string; mimeType: string };
   /** Set until a signed URL upload is completed. Hidden from lists. */
   uploadPending?: boolean;
   isDeleted: boolean;
@@ -151,6 +155,8 @@ const AssetSchema = new Schema<IAsset>(
       default: 'other',
     },
     customMetadata: { type: Map, of: String, default: {} },
+    currentVersion: { type: Number },
+    pendingReplace: { type: { storageKey: String, mimeType: String }, default: undefined },
     uploadPending: { type: Boolean },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },

@@ -174,7 +174,7 @@ async function generateThumbnails(
     // Save both references to MongoDB
     const base64 = `data:image/webp;base64,${inlineBuffer.toString('base64')}`;
     await Asset.updateOne(
-      { _id: assetId },
+      { _id: assetId, storageKey },
       { $set: { thumbnailStorageKey: thumbKey, thumbnailBase64: base64 } },
     );
 
@@ -429,7 +429,7 @@ async function generateAssetIntelligence(
     }
 
     if (Object.keys(updateDoc).length > 0) {
-      await Asset.updateOne({ _id: assetId }, { $set: updateDoc });
+      await Asset.updateOne({ _id: assetId, storageKey }, { $set: updateDoc });
       console.log(
         `[Intelligence] Updated asset ${assetId}: ` +
           `embedding=${!!embeddingResult}, ` +

@@ -1,15 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const m = vi.hoisted(() => ({ find: vi.fn() }));
-vi.mock('@/models', () => ({ Asset: { find: m.find } }));
+const m = vi.hoisted(() => ({ find: vi.fn(), versions: vi.fn() }));
+vi.mock('@/models', () => ({
+  Asset: { find: m.find },
+  AssetVersion: { find: m.versions },
+}));
 
 import { isOrgStorageKey } from '@/lib/storage-keys';
 import { unreferencedKeys } from '@/lib/storage-refs';
 
 const ORG = '507f1f77bcf86cd799439011';
 
-beforeEach(() => vi.clearAllMocks());
+const rows = (value: unknown[]) => ({
+  select: () => ({ lean: () => Promise.resolve(value) }),
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  m.versions.mockReturnValue(rows([]));
+});
 
 describe('isOrgStorageKey', () => {
   it('accepts the keys the app creates for this organization', () => {
@@ -54,5 +64,14 @@ describe('unreferencedKeys', () => {
     ]);
 
     expect(keys).toEqual(['thumb.webp', 'variant.png']);
+  });
+
+  it('keeps the files of saved versions', async () => {
+    m.find.mockReturnValue(rows([]));
+    m.versions.mockReturnValue(rows([{ file: { storageKey: 'v1.png' } }]));
+
+    await expect(
+      unreferencedKeys([{ storageKey: 'v1.png', thumbnailStorageKey: 't.webp' }]),
+    ).resolves.toEqual(['t.webp']);
   });
 });

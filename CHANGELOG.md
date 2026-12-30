@@ -6,6 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Replace an asset's file and keep its id and URL. Versions can be switched back to; the newest 10 are kept. Also `POST /api/v1/assets/{id}/replace` and `/replace/confirm`.
+- Editor "overwrite", resize and revert now add a version instead of writing over the file.
+
 ### Changed
 - `POST /api/v1/upload/complete` finishes a signed URL upload. **Call it after the PUT**: until then the asset is hidden from lists and not counted or processed. `/api/v1/assets/{id}/process` also completes it.
 

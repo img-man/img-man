@@ -27,6 +27,7 @@ export {
   type IAssetEdit,
   type IExifData,
 } from './asset';
+export { AssetVersion, type IAssetVersion } from './asset-version';
 export { DerivedAsset, type IDerivedAsset } from './derived-asset';
 export { NamedTransform, type INamedTransform } from './named-transform';
 

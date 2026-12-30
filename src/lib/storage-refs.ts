@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Asset } from '@/models';
+import { Asset, AssetVersion } from '@/models';
 
 interface StoredKeys {
   storageKey?: string | null;
@@ -25,17 +25,32 @@ export async function unreferencedKeys(deleted: StoredKeys[]): Promise<string[]>
   const keys = [...new Set(deleted.flatMap(keysOf))];
   if (keys.length === 0) return [];
 
-  const users = await Asset.find({
-    $or: [
-      { storageKey: { $in: keys } },
-      { thumbnailStorageKey: { $in: keys } },
-      { originalStorageKey: { $in: keys } },
-      { 'variants.storageKey': { $in: keys } },
-    ],
-  })
-    .select('storageKey thumbnailStorageKey originalStorageKey variants')
-    .lean();
+  const [assets, versions] = await Promise.all([
+    Asset.find({
+      $or: [
+        { storageKey: { $in: keys } },
+        { thumbnailStorageKey: { $in: keys } },
+        { originalStorageKey: { $in: keys } },
+        { 'variants.storageKey': { $in: keys } },
+      ],
+    })
+      .select('storageKey thumbnailStorageKey originalStorageKey variants')
+      .lean(),
+    AssetVersion.find({
+      $or: [
+        { storageKey: { $in: keys } },
+        { thumbnailStorageKey: { $in: keys } },
+        { 'file.variants.storageKey': { $in: keys } },
+        { 'file.originalStorageKey': { $in: keys } },
+      ],
+    })
+      .select('file')
+      .lean(),
+  ]);
 
-  const inUse = new Set((users as StoredKeys[]).flatMap(keysOf));
+  const inUse = new Set([
+    ...(assets as StoredKeys[]).flatMap(keysOf),
+    ...(versions as unknown as Array<{ file: StoredKeys }>).flatMap((v) => keysOf(v.file)),
+  ]);
   return keys.filter((key) => !inUse.has(key));
 }
