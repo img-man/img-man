@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { checkSharePassword } from '@/lib/share-password';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
 import { ShareLink, Asset, Folder } from '@/models';
@@ -7,6 +8,14 @@ import { folderSubtreeIds } from '@/lib/folder-tree';
 
 interface RouteContext {
  params: Promise<{ token: string }>;
+}
+
+function decode(value: string | null): string | null {
+  try {
+    return value === null ? null : decodeURIComponent(value);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -22,7 +31,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
 
  await connectToDatabase();
 
- const link = await ShareLink.findOne({ token }).lean();
+ const link = await ShareLink.findOne({ token }, '+password').lean();
 
  if (!link || !link.isActive) {
  return NextResponse.json(
@@ -36,6 +45,18 @@ export async function GET(req: NextRequest, context: RouteContext) {
  { error: 'This share link has expired' },
  { status: 410 },
  );
+ }
+
+ if (link.password) {
+   // Percent-encoded, because a header cannot carry every character.
+   const sent = req.headers.get('x-share-password');
+   const result = await checkSharePassword(token, link.password, decode(sent), req.headers);
+   if (result !== 'ok') {
+     return NextResponse.json(
+       { error: result === 'limited' ? 'Too many attempts' : 'Password required' },
+       { status: result === 'limited' ? 429 : 401 },
+     );
+   }
  }
 
  // ─── Asset share ───────────────────────────────────────

@@ -35,7 +35,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
  await connectToDatabase();
 
- const link = await ShareLink.findOne({ token, orgId: auth.orgId }).lean();
+ const link = await ShareLink.findOne({ token, orgId: auth.orgId }, '+password').lean();
 
  if (!link || !(await shareInScope(auth, link))) {
  const res = NextResponse.json(
@@ -115,7 +115,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
  await connectToDatabase();
 
- const link = await ShareLink.findOne({ token, orgId: auth.orgId });
+ const link = await ShareLink.findOne({ token, orgId: auth.orgId }, '+password');
  if (!link || !(await shareInScope(auth, link))) {
  const res = NextResponse.json(
  { error: 'Share link not found', code: 'NOT_FOUND' },

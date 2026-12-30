@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { NextRequest, NextResponse } from 'next/server';
-import bcrypt from 'bcryptjs';
+import { checkSharePassword } from '@/lib/share-password';
 import { connectToDatabase } from '@/lib/db';
 import { ShareLink } from '@/models';
 
@@ -60,8 +60,11 @@ export async function POST(req: NextRequest, context: RouteContext) {
  return NextResponse.json({ valid: true });
  }
 
- const valid = await bcrypt.compare(password, link.password);
- return NextResponse.json({ valid });
+ const result = await checkSharePassword(token, link.password, password, req.headers);
+ if (result === 'limited') {
+   return NextResponse.json({ error: 'Too many attempts' }, { status: 429 });
+ }
+ return NextResponse.json({ valid: result === 'ok' });
  } catch (err: unknown) {
  const e = err as { status?: number; error?: string; message?: string };
  return NextResponse.json(

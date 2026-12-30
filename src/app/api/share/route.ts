@@ -18,7 +18,7 @@ export async function GET() {
  const links = await ShareLink.find({
  orgId: ctx.orgId,
  isActive: true,
- })
+ }, '+password')
  .sort({ createdAt: -1 })
  .lean();
 
