@@ -31,6 +31,7 @@ import {
  X,
  Search,
 } from 'lucide-react';
+import { ChangePasswordSection } from '@/components/dashboard/change-password-section';
 import { THEME_COLORS, DEFAULT_THEME_COLOR } from '@/lib/themes';
 import type { AiProviderId, StorageProviderId } from '@/types/providers';
 
@@ -1215,6 +1216,8 @@ export default function SettingsPage() {
    </div>
  </div>
  </section>
+
+ <ChangePasswordSection />
 
  {/* Save Button */}
  {hasChanges && (

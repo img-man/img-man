@@ -7,7 +7,7 @@ import { connectToDatabase } from '@/lib/db';
 import { User } from '@/models';
 
 export async function redirectAfterSignin() {
-  const session = await getSession();
+  const session = await getSession({ allowPasswordChange: true });
   if (!session?.user?.email) {
     redirect('/signin');
   }

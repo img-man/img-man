@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/session';
 import { connectToDatabase } from '@/lib/db';
 import { User } from '@/models';
+import { dashboardAccess } from '@/lib/dashboard-access';
 import { SecureAccountForm } from './secure-account-form';
 
 /**
@@ -12,12 +13,12 @@ import { SecureAccountForm } from './secure-account-form';
  * a fresh install can never be left sitting on the documented default login.
  */
 export default async function SecureAccountPage() {
-  const session = await getSession();
+  const session = await getSession({ allowPasswordChange: true });
   if (!session?.user?.email) redirect('/signin');
 
   await connectToDatabase();
   const user = await User.findOne({ email: session.user.email })
-    .select('email name mustChangeCredentials')
+    .select('email name orgId mustChangeCredentials')
     .lean();
 
   if (!user) redirect('/signin');
@@ -27,6 +28,7 @@ export default async function SecureAccountPage() {
     <SecureAccountForm
       currentEmail={user.email}
       currentName={user.name ?? ''}
+      isMember={(await dashboardAccess(user)) === 'member'}
     />
   );
 }

@@ -6,6 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Breaking
+- **Dashboard sign-in is now off for every member except the owner.** After upgrading, the owner turns on "Dashboard access" (Settings → Team) for members who use `/signin`; each gets a temporary password. Members can no longer use Google or GitHub sign-in. Embed access tokens work as before.
+
+
 ### Added
 - Replace an asset's file and keep its id and URL. Versions can be switched back to; the newest 10 are kept. Also `POST /api/v1/assets/{id}/replace` and `/replace/confirm`.
 - Editor "overwrite", resize and revert now add a version instead of writing over the file.

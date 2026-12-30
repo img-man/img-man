@@ -211,6 +211,14 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
     // Revoke the membership (soft-delete via status change)
     await OrgMembership.findByIdAndUpdate(memberId, { status: 'revoked' });
 
+    // A password this workspace handed out goes with the membership.
+    if (membership.userId && (membership as { dashboardLogin?: boolean }).dashboardLogin) {
+      await User.updateOne(
+        { _id: membership.userId, orgId: ctx.orgId },
+        { $unset: { passwordHash: 1 }, $set: { passwordChangedAt: new Date() } },
+      );
+    }
+
     // If active user, clear their orgId so they lose access
     if (membership.userId && membership.status === 'active') {
       await User.updateOne(

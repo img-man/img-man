@@ -36,6 +36,7 @@ interface Member {
   phone?: string;
   role: string;
   status: 'active' | 'pending';
+  dashboardLogin?: boolean;
   name: string | null;
   inviteName?: string | null;
   image: string | null;
@@ -303,6 +304,33 @@ export default function TeamPage() {
     }
   };
 
+  const [temporary, setTemporary] = useState<{ email: string; password: string } | null>(null);
+
+  const handleDashboardAccess = async (member: Member, enabled: boolean) => {
+    if (enabled && member.dashboardLogin && !confirm(`Set a new temporary password for ${member.email}? Their current one stops working.`)) return;
+    setActionLoading(member.id);
+    setOpenMenu(null);
+    try {
+      const res = await fetch(`/api/team/${member.id}/dashboard-access`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      if (data.temporaryPassword) {
+        setTemporary({ email: member.email, password: data.temporaryPassword });
+      } else {
+        setSuccess(`Dashboard access removed for ${member.email}`);
+      }
+      fetchMembers();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to change dashboard access');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handleRemove = async (memberId: string, email: string) => {
     if (!confirm(`Remove ${email} from the organization?`)) return;
     setActionLoading(memberId);
@@ -419,6 +447,18 @@ export default function TeamPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-6 md:p-10">
+      {temporary && (
+        <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+          <p>
+            Temporary password for <strong>{temporary.email}</strong>. Copy it now; it is not shown again.
+            They must change it when they first sign in.
+          </p>
+          <code className="mt-2 block select-all break-all font-mono">{temporary.password}</code>
+          <button type="button" onClick={() => setTemporary(null)} className="mt-2 text-xs font-semibold underline">
+            Done
+          </button>
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -566,6 +606,11 @@ export default function TeamPage() {
                         )}
                       </div>
 
+                      {m.dashboardLogin && m.role !== 'owner' && (
+                        <span className="hidden sm:inline-flex rounded-full border border-dash-border px-2 py-0.5 text-[11px] font-medium text-dash-text2">
+                          Dashboard access
+                        </span>
+                      )}
                       <RoleBadge role={m.role} />
 
                       {m.email !== myEmail && canChangeRole(myRole, m.role as Role) && (
@@ -604,6 +649,21 @@ export default function TeamPage() {
                                   </>
                                 )}
                                 <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
+                                {myRole === 'owner' && m.email && (
+                                  <>
+                                    <button onClick={() => handleDashboardAccess(m, !m.dashboardLogin)}
+                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                                      <Shield className="h-3.5 w-3.5" /> {m.dashboardLogin ? 'Turn off dashboard access' : 'Turn on dashboard access'}
+                                    </button>
+                                    {m.dashboardLogin && (
+                                      <button onClick={() => handleDashboardAccess(m, true)}
+                                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                                        <Shield className="h-3.5 w-3.5" /> Reset password
+                                      </button>
+                                    )}
+                                    <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
+                                  </>
+                                )}
                                 <button onClick={() => handleRemove(m.id, m.email)}
                                   className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950">
                                   <Trash2 className="h-3.5 w-3.5" /> Remove

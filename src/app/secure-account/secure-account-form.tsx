@@ -9,9 +9,11 @@ import { Loader2, ShieldAlert } from 'lucide-react';
 interface SecureAccountFormProps {
   currentEmail: string;
   currentName: string;
+  /** A member with a temporary password may not change their address. */
+  isMember?: boolean;
 }
 
-export function SecureAccountForm({ currentEmail, currentName }: SecureAccountFormProps) {
+export function SecureAccountForm({ currentEmail, currentName, isMember }: SecureAccountFormProps) {
   const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newEmail, setNewEmail] = useState(currentEmail);
@@ -45,7 +47,7 @@ export function SecureAccountForm({ currentEmail, currentName }: SecureAccountFo
       }
 
       if (data.requiresReauth) {
-        // The session is keyed on the old address — force a clean sign-in.
+        // Sign in again with the new password.
         await signOut({ callbackUrl: '/signin' });
         return;
       }
@@ -67,13 +69,19 @@ export function SecureAccountForm({ currentEmail, currentName }: SecureAccountFo
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <h1 className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-              Secure this deployment
+              {isMember ? 'Choose your password' : 'Secure this deployment'}
             </h1>
             <p className="mt-1 text-xs text-amber-700 dark:text-amber-400/90">
+              {isMember ? (
+                'You signed in with a temporary password. Choose your own to continue; you will sign in again.'
+              ) : (
+                <>
               You are signed in with the default administrator account. Those
               credentials are published in the img-man documentation, so anyone
               who can reach this URL can use them. Replace them now — the
               dashboard stays locked until you do.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -112,6 +120,7 @@ export function SecureAccountForm({ currentEmail, currentName }: SecureAccountFo
             />
           </div>
 
+          {!isMember && (
           <div>
             <label htmlFor="newEmail" className="mb-1 block text-xs font-medium text-dash-text2">
               Administrator email
@@ -128,6 +137,7 @@ export function SecureAccountForm({ currentEmail, currentName }: SecureAccountFo
               Changing this signs you out so you can sign back in with the new address.
             </p>
           </div>
+          )}
 
           <div>
             <label htmlFor="newPassword" className="mb-1 block text-xs font-medium text-dash-text2">

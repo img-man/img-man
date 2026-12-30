@@ -175,6 +175,7 @@ export default function SignInPage() {
  </button>
  </div>
  </div>
+ <p className="text-xs text-dash-text2">Forgot your password? Contact your workspace owner.</p>
  {error && (
  <p className="rounded-lg bg-red-100 px-3 py-2 text-xs text-red-900 dark:bg-red-950 dark:text-red-200">{error}</p>
  )}
