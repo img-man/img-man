@@ -14,6 +14,7 @@ vi.mock('@/models', () => ({
  findOne: vi.fn(),
  findOneAndUpdate: vi.fn(),
  findOneAndDelete: vi.fn(),
+ find: vi.fn(),
  },
  User: {
  findOne: vi.fn(),
@@ -318,6 +319,10 @@ describe('DELETE /api/assets/[id]', () => {
  variants: [{ storageKey: 'variants/photo.webp' }],
  }),
  }),
+ } as never);
+ // No other asset uses these files.
+ vi.mocked(Asset.find).mockReturnValue({
+   select: () => ({ lean: () => Promise.resolve([]) }),
  } as never);
  const { deleteObject } = mockStorageBucket();
 

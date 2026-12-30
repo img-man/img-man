@@ -60,6 +60,8 @@ export interface IAsset extends Document {
   variants: IAssetVariant[];
   edits: IAssetEdit[];
   customMetadata: Record<string, string>;
+  /** Set until a signed URL upload is completed. Hidden from lists. */
+  uploadPending?: boolean;
   isDeleted: boolean;
   deletedAt?: Date;
   duration?: number;
@@ -149,6 +151,7 @@ const AssetSchema = new Schema<IAsset>(
       default: 'other',
     },
     customMetadata: { type: Map, of: String, default: {} },
+    uploadPending: { type: Boolean },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
     isCopy: { type: Boolean, default: false },

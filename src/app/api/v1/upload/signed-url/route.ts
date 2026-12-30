@@ -83,6 +83,7 @@ export async function POST(req: NextRequest) {
  sizeBytes: sizeBytes ?? 0,
  tags: [],
  uploadedById: uploaderId,
+ uploadPending: true,
 });
 
  const publicUrl = getPublicAssetUrl(String(asset._id));

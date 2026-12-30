@@ -68,6 +68,7 @@ export async function POST(
  aiTagsGenerated: original.aiTagsGenerated,
  faces: [...(original.faces || [])],
  variants: [], // Copies don't inherit variants
+ isPublic: original.isPublic,
  isCopy: true,
  copyOfAssetId: original._id,
  });

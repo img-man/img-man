@@ -285,6 +285,14 @@ curl -X PUT "<signed_url_from_step_1>" \\
  --data-binary @/path/to/large-photo.png
 \`\`\`
 
+**Step 3: Complete the upload** (the asset stays hidden until you do)
+\`\`\`bash
+curl -X POST "https://api.yourdomain.com/v1/upload/complete" \\
+  -H "Authorization: Bearer im_live_abc123xyz..." \\
+  -H "Content-Type: application/json" \\
+  -d '{"assetId": "<assetId_from_step_1>"}'
+\`\`\`
+
 ### URL Import
 
 Import an image from an external URL:

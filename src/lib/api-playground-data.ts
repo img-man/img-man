@@ -495,6 +495,21 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  },
  },
  },
+      {
+        id: 'complete-upload',
+        method: 'POST',
+        path: '/api/v1/upload/complete',
+        summary: 'Complete an upload',
+        description:
+          'Call after the PUT to the signed URL. The asset is hidden until you do.',
+        params: [],
+        sampleBody: { assetId: '6650f1a2b3c4d5e6f789aaaa' },
+        permission: 'write',
+        mockResponse: {
+          status: 200,
+          body: { assetId: '6650f1a2b3c4d5e6f789aaaa' },
+        },
+      },
  ],
  },
 

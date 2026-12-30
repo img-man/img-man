@@ -4,6 +4,7 @@ import { getSession } from '@/lib/session';
 import { connectToDatabase } from '@/lib/db';
 import { Asset, User, Organization } from '@/models';
 import { getSignedDownloadUrl, getGcsBucket } from '@/lib/storage';
+import { unreferencedKeys } from '@/lib/storage-refs';
 import { isSectionRestricted } from '@/lib/auth-context';
 import type { Role } from '@/lib/permissions';
 
@@ -135,7 +136,7 @@ export async function POST(req: NextRequest) {
  orgId: user.orgId,
  isDeleted: true,
  })
- .select('storageKey thumbnailStorageKey variants')
+ .select('storageKey thumbnailStorageKey originalStorageKey variants')
  .lean();
 
  const result = await Asset.deleteMany({
@@ -153,7 +154,7 @@ export async function POST(req: NextRequest) {
 
  case 'empty': {
  const assets = await Asset.find({ orgId: user.orgId, isDeleted: true })
- .select('storageKey thumbnailStorageKey variants')
+ .select('storageKey thumbnailStorageKey originalStorageKey variants')
  .lean();
 
  const result = await Asset.deleteMany({ orgId: user.orgId, isDeleted: true });
@@ -172,23 +173,12 @@ export async function POST(req: NextRequest) {
 
 /* ─── Helper: Delete GCS files for permanently purged assets ──── */
 async function deleteGcsFiles(
- assets: Array<{
- storageKey: string;
- thumbnailStorageKey?: string;
- variants?: Array<{ storageKey: string }>;
- }>,
- orgId: string,
+  assets: Parameters<typeof unreferencedKeys>[0],
+  orgId: string,
 ) {
- const bucket = await getGcsBucket(orgId);
- const deletePromises = assets.flatMap((asset) => {
- const keys = [asset.storageKey];
- if (asset.thumbnailStorageKey) keys.push(asset.thumbnailStorageKey);
- if (asset.variants?.length) {
- keys.push(...asset.variants.map((v) => v.storageKey));
- }
- return keys.map((key) =>
- bucket.file(key).delete({ ignoreNotFound: true }),
- );
- });
- Promise.allSettled(deletePromises).catch(console.error);
+  const bucket = await getGcsBucket(orgId);
+  const keys = await unreferencedKeys(assets);
+  await Promise.allSettled(
+    keys.map((key) => bucket.file(key).delete({ ignoreNotFound: true })),
+  );
 }

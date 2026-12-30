@@ -50,6 +50,7 @@ export async function GET(req: NextRequest) {
   const filter: Record<string, unknown> = {
     orgId: effectiveOrgId,
     isDeleted: { $ne: true },
+    uploadPending: { $ne: true },
   };
   // __root__ = only root-level assets (no folder)
   if (folderId === '__root__') {

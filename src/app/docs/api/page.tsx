@@ -188,6 +188,15 @@ const ENDPOINTS: Record<string, Endpoint[]> = {
 // signed GCS URL. Append transform params (?w=400&h=300&format=webp&q=85)
 // to get a resized variant on the fly.`,
  },
+      {
+        method: 'POST',
+        path: '/api/v1/upload/complete',
+        description:
+          'Finish a signed URL upload after the PUT. The asset is hidden until you call this.',
+        permission: 'write',
+        body: { assetId: '(required)' },
+        response: `{ "assetId": "...", "publicUrl": "https://app.imageman.io/i/<id>" }`,
+      },
  ],
  Teams: [
  {

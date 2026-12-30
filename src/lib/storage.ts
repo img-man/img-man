@@ -94,6 +94,8 @@ type StorageResumableUploadOptions = {
 };
 
 type StorageFileMetadata = {
+  /** Bytes. GCS returns a string. */
+  size?: number | string;
   contentType?: string;
   cacheControl?: string;
   metadata?: Record<string, string>;
@@ -578,6 +580,7 @@ class AwsStorageFile implements StorageFileHandle {
 
     return [
       {
+        size: response.ContentLength,
         contentType: response.ContentType,
         cacheControl: response.CacheControl,
         metadata: response.Metadata,

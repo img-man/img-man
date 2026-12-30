@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { NextRequest, NextResponse } from 'next/server';
-import { getSession } from '@/lib/session';
+import { requirePermission } from '@/lib/auth-context';
 import { connectToDatabase } from '@/lib/db';
-import { Asset, AiJob, User } from '@/models';
+import { Asset, AiJob } from '@/models';
 import { analyzeImageTags } from '@/lib/ai-analysis';
 import { getSignedDownloadUrl } from '@/lib/storage';
-import { canPerform, type Role } from '@/lib/permissions';
 import { checkConcurrency } from '@/lib/ai-concurrency';
 
 /**
@@ -16,28 +15,22 @@ import { checkConcurrency } from '@/lib/ai-concurrency';
  * - If not yet tagged, runs AI analysis.
  */
 export async function POST(req: NextRequest) {
- const session = await getSession();
- if (!session?.user?.email) {
- return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+ let ctx;
+ try {
+   ctx = await requirePermission('ai');
+ } catch (err) {
+   const { status, error } = err as { status?: number; error?: string };
+   if (!status) throw err;
+   return NextResponse.json({ error }, { status });
  }
-
  await connectToDatabase();
- const user = await User.findOne({ email: session.user.email }).lean();
- if (!user?.orgId) {
- return NextResponse.json({ error: 'No organization' }, { status: 400 });
- }
-
- // RBAC: require AI permission (editor+)
- if (!canPerform((user.role as Role) ?? 'viewer', 'ai')) {
- return NextResponse.json({ error: 'Insufficient permissions' }, { status: 403 });
- }
 
  const { assetId, forceRegenerate } = await req.json();
  if (!assetId) {
  return NextResponse.json({ error: 'assetId required' }, { status: 400 });
  }
 
- const asset = await Asset.findOne({ _id: assetId, orgId: user.orgId });
+ const asset = await Asset.findOne({ _id: assetId, orgId: ctx.orgId });
  if (!asset) {
  return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
  }
@@ -56,7 +49,7 @@ export async function POST(req: NextRequest) {
  }
 
   // Concurrency check
-  const concurrency = await checkConcurrency(user.orgId.toString());
+  const concurrency = await checkConcurrency(ctx.orgId);
  if (!concurrency.allowed) {
  return NextResponse.json(
  { error: `Too many active AI jobs (${concurrency.active}/${concurrency.limit}). Please wait.` },
@@ -66,20 +59,20 @@ export async function POST(req: NextRequest) {
 
  // Create AI job record
  const job = await AiJob.create({
- orgId: user.orgId,
+ orgId: ctx.orgId,
  assetId: asset._id,
- userId: user._id,
+ userId: ctx.userId,
  type: 'auto_tag',
  status: 'processing',
  startedAt: new Date(),
  });
 
  try {
- const imageUrl = await getSignedDownloadUrl(asset.storageKey, 60 * 10, undefined, String(user.orgId));
+ const imageUrl = await getSignedDownloadUrl(asset.storageKey, 60 * 10, undefined, String(ctx.orgId));
  const { description, parsed, tags } = await analyzeImageTags({
  imageUrl,
  mimeType: asset.mimeType,
- orgId: String(user.orgId),
+ orgId: String(ctx.orgId),
  });
 
  // Store AI tags and snapshot for future revert

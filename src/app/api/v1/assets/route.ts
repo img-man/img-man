@@ -70,6 +70,7 @@ const q = searchParams.get('q')?.trim() || undefined;
   const filter: Record<string, unknown> = {
     orgId: auth.orgId,
     isDeleted: { $ne: true },
+    uploadPending: { $ne: true },
   };
   if (folderId) filter.folderId = folderId;
   if (mimeType) {
@@ -249,6 +250,7 @@ export async function POST(req: NextRequest) {
     mimeType: contentType,
     fileCategory: getFileCategory(contentType),
     sizeBytes: body.sizeBytes ?? 0,
+    uploadPending: true,
   });
 
   const res = NextResponse.json(

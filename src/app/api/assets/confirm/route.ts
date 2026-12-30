@@ -7,6 +7,7 @@ import { canPerform } from '@/lib/permissions';
 import { trackBandwidth } from '@/lib/bandwidth';
 import { getGcsBucket } from '@/lib/storage';
 import { BLOCKED_EXTENSIONS } from '@/lib/file-types';
+import { isOrgStorageKey } from '@/lib/storage-keys';
 
 /**
  * POST /api/assets/confirm
@@ -63,6 +64,11 @@ export async function POST(req: NextRequest) {
       { error: `File extension .${ext} is blocked for security reasons` },
       { status: 400 },
     );
+  }
+
+  // Only a key issued to this organization by the upload routes.
+  if (!isOrgStorageKey(storageKey, actor.orgId)) {
+    return NextResponse.json({ error: 'Invalid storage key' }, { status: 400 });
   }
 
   const orgIdStr = actor.orgId;
