@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { getToken } from 'next-auth/jwt';
+import { pickerAccess } from '@/lib/picker-token';
 
 export async function proxy(request: NextRequest) {
  // getToken() throws on a malformed Authorization header rather than
@@ -31,6 +32,15 @@ export async function proxy(request: NextRequest) {
  return NextResponse.next();
  }
 
+ // Only the website a picker token was issued for may frame the picker.
+ if (pathname === '/embed/picker') {
+  const access = await pickerAccess(request.nextUrl.searchParams.get('token'));
+  const response = NextResponse.next();
+  response.headers.set('Content-Security-Policy', `frame-ancestors ${access?.origin ?? "'none'"}`);
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  return response;
+ }
+
  // Allow embed routes (they handle their own token-based auth)
  if (pathname.startsWith('/embed/')) {
  return NextResponse.next();
@@ -52,5 +62,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
- matcher: ['/dashboard/:path*', '/api/assets/:path*', '/api/folders/:path*'],
+ matcher: ['/dashboard/:path*', '/api/assets/:path*', '/api/folders/:path*', '/embed/picker'],
 };

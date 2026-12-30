@@ -77,3 +77,4 @@ export { ErrorLog, type IErrorLog } from './error-log';
 
 // --- Knowledge Base ---------------------------------------------
 export { Doc, type IDoc } from './doc';
+export { PickerToken } from './picker-token';

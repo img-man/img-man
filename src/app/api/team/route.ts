@@ -127,6 +127,7 @@ export async function GET(req: NextRequest) {
  name: callerUser.name ?? null,
  image: callerUser.image ?? null,
  userId: ctx.userId,
+ dashboardLogin: ctx.role === 'owner',
  inviteName: null,
  inviteExpiresAt: null,
  createdAt: new Date().toISOString() as unknown as Date,
