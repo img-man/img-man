@@ -2244,7 +2244,7 @@ export function AssetDrawer({
               key={asset._id}
               assetId={asset._id}
               mimeType={asset.mimeType}
-              canDelete={can('delete_others')}
+              canDelete={can('manage_settings')}
               onChanged={onAssetUpdated}
             />
           )}
