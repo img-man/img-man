@@ -76,7 +76,7 @@ async function resolveAssetIntegrity(
 
 async function deleteAssetFiles(
   orgId: string,
-  asset: Parameters<typeof unreferencedKeys>[0][number],
+  asset: Parameters<typeof unreferencedKeys>[0][number] & { _id: unknown },
 ) {
   const bucket = await getGcsBucket(orgId);
   const versions = await takeVersions(orgId, [asset._id]);

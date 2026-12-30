@@ -86,7 +86,7 @@ async function saveCurrent(asset: VersionedAsset) {
 
 async function adjustUsage(orgId: unknown, bytes: number) {
   if (bytes) {
-    await Organization.updateOne({ _id: orgId }, { $inc: { 'usage.storageBytes': bytes } });
+    await Organization.updateOne({ _id: String(orgId) }, { $inc: { 'usage.storageBytes': bytes } });
   }
 }
 
