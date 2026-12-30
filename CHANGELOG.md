@@ -6,11 +6,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Breaking
 - **Dashboard sign-in is now off for every member except the owner.** After upgrading, the owner turns on "Dashboard access" (Settings → Team) for members who use `/signin`; each gets a temporary password. Members can no longer use Google or GitHub sign-in. Embed access tokens work as before.
 
 
 ### Added
+- **Embedded asset picker** (`/embed/picker`) for a single folder, using a short-lived token from `POST /api/v1/picker/token`. See [docs/asset-picker.md](docs/asset-picker.md). `/embed?apiKey=` is deprecated.
 - Replace an asset's file and keep its id and URL. Versions can be switched back to; the newest 10 are kept. Also `POST /api/v1/assets/{id}/replace` and `/replace/confirm`.
 - Editor "overwrite", resize and revert now add a version instead of writing over the file.
 
