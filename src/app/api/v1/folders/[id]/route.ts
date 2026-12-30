@@ -6,9 +6,10 @@
  * Auth: API Key (write)
  */
 
+import { folderSubtreeIds } from '@/lib/folder-tree';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
-import { authenticateApiRequest, isErrorResponse, addCorsHeaders, applyFolderScope } from '@/lib/api-auth';
+import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
 import { Folder, Asset } from '@/models';
 import { propagateAccessMode } from '@/lib/folder-access';
 
@@ -30,19 +31,13 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
  // Verify folder is within scope
  if (auth.folderScope) {
- const scopeFilter: Record<string, unknown> = { orgId: auth.orgId, _id: id };
- const scopeErr = await applyFolderScope(auth, scopeFilter, 'folder');
- if (scopeErr) return scopeErr;
- const allowed = scopeFilter._id;
- if (allowed && typeof allowed === 'object' && '$in' in allowed) {
- const ids = (allowed as { $in: string[] }).$in;
- if (!ids.includes(id)) {
- return NextResponse.json(
- { error: 'Folder is outside API key scope', code: 'SCOPE_ERROR' },
- { status: 403 },
- );
- }
- }
+   const scope = await folderSubtreeIds(auth.orgId, auth.folderScope);
+   if (!scope.includes(id)) {
+     return NextResponse.json(
+       { error: 'Folder is outside API key scope', code: 'SCOPE_ERROR' },
+       { status: 403 },
+     );
+   }
  }
 
  const body = await req.json();
@@ -121,19 +116,20 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
  // Verify folder is within scope
  if (auth.folderScope) {
- const scopeFilter: Record<string, unknown> = { orgId: auth.orgId, _id: id };
- const scopeErr = await applyFolderScope(auth, scopeFilter, 'folder');
- if (scopeErr) return scopeErr;
- const allowed = scopeFilter._id;
- if (allowed && typeof allowed === 'object' && '$in' in allowed) {
- const ids = (allowed as { $in: string[] }).$in;
- if (!ids.includes(id)) {
- return NextResponse.json(
- { error: 'Folder is outside API key scope', code: 'SCOPE_ERROR' },
- { status: 403 },
- );
+   const scope = await folderSubtreeIds(auth.orgId, auth.folderScope);
+   if (!scope.includes(id)) {
+     return NextResponse.json(
+       { error: 'Folder is outside API key scope', code: 'SCOPE_ERROR' },
+       { status: 403 },
+     );
+   }
  }
- }
+
+ if (id === auth.folderScope) {
+   return NextResponse.json(
+     { error: 'A scoped key cannot delete its own folder', code: 'SCOPE_ERROR' },
+     { status: 403 },
+   );
  }
 
  const folder = await Folder.findOne({ _id: id, orgId: auth.orgId }).lean();

@@ -113,6 +113,14 @@ export async function GET(req: NextRequest) {
  Object.assign(personNamesObj, personNamesMap);
  }
 
+ // Names are stored per organization; a scoped key gets only the faces it can see.
+ if (auth.folderScope) {
+   const visible = new Set(people.map((p: { faceHash: string }) => p.faceHash));
+   for (const hash of Object.keys(personNamesObj)) {
+     if (!visible.has(hash)) delete personNamesObj[hash];
+   }
+ }
+
  const enrichedPeople = people.map((p: { faceHash: string }) => ({
  ...p,
  displayName: personNamesObj[p.faceHash] ?? null,

@@ -200,6 +200,9 @@ async function getAuthContextFromApiKey(req: NextRequest): Promise<AuthContext |
  // API keys must have write permission for team management
  if (!keyData.permissions.includes('write')) return null;
 
+ // Team management is organization-wide, so a folder-scoped key has no part in it.
+ if (keyData.folderScope) return null;
+
  // Build an AuthContext representing the API key as an owner-level identity.
  // The "user" is synthetic — it represents the API key itself.
  return {

@@ -11,6 +11,8 @@ export interface IApiKey extends Document {
   permissions: ApiKeyPermission[];
   allowedDomains: string[];
   rateLimit: number;
+  /** Folder the key is limited to, including everything under it. */
+  folderScope?: string | null;
   lastUsedAt?: Date;
   expiresAt?: Date;
   isRevoked: boolean;
@@ -32,6 +34,7 @@ const ApiKeySchema = new Schema<IApiKey>(
     },
     allowedDomains: { type: [String], default: [] },
     rateLimit: { type: Number, default: 60 },
+    folderScope: { type: String, default: null },
     lastUsedAt: { type: Date },
     expiresAt: { type: Date },
     isRevoked: { type: Boolean, default: false },

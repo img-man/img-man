@@ -136,14 +136,6 @@ let path = `/${name.trim()}`;
       if (!parentId) {
         // Auto-parent under scoped folder
         path = `${scopedFolder.path}/${name.trim()}`;
-      } else if (!path.startsWith(scopedFolder.path)) {
-        return NextResponse.json(
-          {
-            error: 'Cannot create folder outside API key scope',
-            code: 'SCOPE_ERROR',
-          },
-          { status: 403 },
-        );
       }
     }
   }

@@ -6,6 +6,7 @@
  * Auth: API Key (read for GET, write for PATCH)
  */
 
+import { refuseScopedKey } from '@/lib/v1-helpers';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
 import { authenticateApiRequest, isErrorResponse, addCorsHeaders, applyFolderScope } from '@/lib/api-auth';
@@ -105,6 +106,9 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
  displayName = (personNamesMap as Record<string, string>)[faceHash] ?? null;
  }
 
+ // Do not name a face the key cannot see.
+ if (auth.folderScope && total === 0) displayName = null;
+
  const res = NextResponse.json({
  faceHash,
  displayName,
@@ -130,6 +134,8 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
  const { faceHash } = await ctx.params;
  const auth = await authenticateApiRequest(req, 'write');
  if (isErrorResponse(auth)) return auth;
+ const scoped = refuseScopedKey(req, auth);
+ if (scoped) return scoped;
 
  await connectToDatabase();
 

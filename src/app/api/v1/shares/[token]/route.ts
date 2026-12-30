@@ -8,6 +8,7 @@
  * Auth: API Key (read for GET, write for PATCH/DELETE)
  */
 
+import { apiError, shareInScope } from '@/lib/v1-helpers';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
 import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
  const link = await ShareLink.findOne({ token, orgId: auth.orgId }).lean();
 
- if (!link) {
+ if (!link || !(await shareInScope(auth, link))) {
  const res = NextResponse.json(
  { error: 'Share link not found', code: 'NOT_FOUND' },
  { status: 404 },
@@ -115,7 +116,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
  await connectToDatabase();
 
  const link = await ShareLink.findOne({ token, orgId: auth.orgId });
- if (!link) {
+ if (!link || !(await shareInScope(auth, link))) {
  const res = NextResponse.json(
  { error: 'Share link not found', code: 'NOT_FOUND' },
  { status: 404 },
@@ -248,6 +249,14 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
  if (isErrorResponse(auth)) return auth;
 
  await connectToDatabase();
+
+ // Look first, so a link outside the scope is never revoked.
+ if (auth.folderScope) {
+   const existing = await ShareLink.findOne({ token, orgId: auth.orgId }).lean();
+   if (!existing || !(await shareInScope(auth, existing))) {
+     return apiError(req, auth, 404, 'Share link not found', 'NOT_FOUND');
+   }
+ }
 
  const link = await ShareLink.findOneAndUpdate(
  { token, orgId: auth.orgId },

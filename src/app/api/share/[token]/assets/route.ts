@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
 import { ShareLink, Asset, Folder } from '@/models';
 import { getSignedDownloadUrl } from '@/lib/storage';
+import { folderSubtreeIds } from '@/lib/folder-tree';
 
 interface RouteContext {
  params: Promise<{ token: string }>;
@@ -111,26 +112,13 @@ export async function GET(req: NextRequest, context: RouteContext) {
 
  // Verify the browsed folder is within the shared scope
  if (folderId && link.includeNested) {
- const sharedFolder = await Folder.findById(link.targetId)
- .select('path')
- .lean();
- const browseFolder = await Folder.findById(folderId)
- .select('path')
- .lean();
-
- if (!sharedFolder || !browseFolder) {
- return NextResponse.json(
- { error: 'Folder not found' },
- { status: 404 },
- );
- }
-
- // Must be a descendant of the shared folder
- if (!browseFolder.path.startsWith(sharedFolder.path)) {
- return NextResponse.json(
- { error: 'Access denied — outside shared scope' },
- { status: 403 },
- );
+ // By parentId: paths are unreliable, and a top-level one matches everything.
+ const shared = await folderSubtreeIds(String(link.orgId), String(link.targetId));
+ if (!shared.includes(folderId)) {
+   return NextResponse.json(
+     { error: 'Access denied — outside shared scope' },
+     { status: 403 },
+   );
  }
  } else if (
  folderId &&

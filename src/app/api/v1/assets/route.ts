@@ -183,6 +183,8 @@ export async function POST(req: NextRequest) {
   if (isBlockedFileName(name)) {
     return apiError(req, auth, 400, 'This file type is not allowed');
   }
+  // A scoped key that names no folder uploads into its own.
+  const targetFolderId = folderId || auth.folderScope || null;
   if (folderId) {
     const folderError = await checkFolder(req, auth, folderId);
     if (folderError) return folderError;
@@ -197,7 +199,7 @@ export async function POST(req: NextRequest) {
   const storageKey = `uploads/${slug}/${Date.now()}-${name}`;
   const record = {
     orgId: auth.orgId,
-    folderId: folderId || null,
+    folderId: targetFolderId,
     name,
     originalName: name,
     storageKey,

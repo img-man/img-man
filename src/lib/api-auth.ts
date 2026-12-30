@@ -9,7 +9,9 @@
  * Resolves org context, checks permissions, and enforces rate limits.
  */
 
+import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
+import { folderSubtreeIds } from '@/lib/folder-tree';
 import { verifyApiKey } from '@/lib/api-keys';
 import { checkRateLimit } from '@/lib/rate-limit';
 import type { ApiKeyPermission } from '@/models';
@@ -345,19 +347,13 @@ export async function applyFolderScope(
     );
   }
 
-  const descendantFolders = await Folder.find({
-    orgId: auth.orgId,
-    $or: [
-      { _id: auth.folderScope },
-      { path: { $regex: `^${scopedFolder.path}/` } },
-    ],
-  })
-    .select('_id')
-    .lean();
-
-  const scopedFolderIds = descendantFolders.map((folder) =>
-    (folder._id as unknown as string).toString(),
-  );
+  const scopedFolderIds = await folderSubtreeIds(auth.orgId, auth.folderScope);
+  // Cast, because an aggregate $match does not do it for us.
+  const scopedIn = {
+    $in: scopedFolderIds.map((id) =>
+      mongoose.isValidObjectId(id) ? new mongoose.Types.ObjectId(id) : id,
+    ),
+  };
 
   if (type === 'asset') {
     if (filter.folderId) {
@@ -371,10 +367,10 @@ export async function applyFolderScope(
         );
       }
     } else {
-      filter.folderId = { $in: scopedFolderIds };
+      filter.folderId = scopedIn;
     }
   } else {
-    filter._id = { $in: scopedFolderIds };
+    filter._id = scopedIn;
   }
 
   return null;

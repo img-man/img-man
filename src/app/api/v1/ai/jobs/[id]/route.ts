@@ -5,6 +5,7 @@
  * Auth: API Key (ai)
  */
 
+import { refuseScopedKey } from '@/lib/v1-helpers';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
 import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
@@ -23,6 +24,8 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
  const { id } = await ctx.params;
  const auth = await authenticateApiRequest(req, 'ai');
  if (isErrorResponse(auth)) return auth;
+ const scoped = refuseScopedKey(req, auth);
+ if (scoped) return scoped;
 
  await connectToDatabase();
 

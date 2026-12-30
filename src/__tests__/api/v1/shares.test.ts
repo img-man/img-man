@@ -48,6 +48,7 @@ vi.mock('@/models', () => ({
  countDocuments: vi.fn(),
  },
  Folder: {
+ find: vi.fn(),
  findById: vi.fn(),
  findOne: vi.fn(),
  countDocuments: vi.fn(),
@@ -451,6 +452,11 @@ describe('V1 Shares API', () => {
  createdAt: '2024-01-01',
  });
 
+ const { Folder: folderModel } = await import('@/models');
+ (folderModel.find as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+  select: () => ({ lean: () => Promise.resolve([{ _id: 'f1', parentId: 'scoped-folder-id' }]) }),
+ });
+
  const res = await POST(makePostReq({
  targetType: 'asset',
  targetId: 'a1',
@@ -485,6 +491,11 @@ describe('V1 Shares API', () => {
  createdAt: '2024-01-01',
  });
 
+ const { Folder: folderModel } = await import('@/models');
+ (folderModel.find as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+  select: () => ({ lean: () => Promise.resolve([{ _id: 'f1', parentId: 'scoped-folder-id' }]) }),
+ });
+
  const res = await POST(makePostReq({
  targetType: 'folder',
  targetId: 'f1',
@@ -504,6 +515,11 @@ describe('V1 Shares API', () => {
  const { countDocuments: mockAssetCount } = await import('@/models').then(m => m.Asset);
  (mockAssetCount as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(0);
 
+ const { Folder: folderModel } = await import('@/models');
+ (folderModel.find as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+  select: () => ({ lean: () => Promise.resolve([{ _id: 'f1', parentId: 'scoped-folder-id' }]) }),
+ });
+
  const res = await POST(makePostReq({
  targetType: 'asset',
  targetId: 'a1',
@@ -519,6 +535,11 @@ describe('V1 Shares API', () => {
 
  const { countDocuments: mockFolderCount } = await import('@/models').then(m => m.Folder);
  (mockFolderCount as ReturnType<typeof vi.fn>).mockResolvedValue(0);
+
+ const { Folder: folderModel } = await import('@/models');
+ (folderModel.find as unknown as ReturnType<typeof vi.fn>).mockReturnValue({
+  select: () => ({ lean: () => Promise.resolve([{ _id: 'f1', parentId: 'elsewhere' }]) }),
+ });
 
  const res = await POST(makePostReq({
  targetType: 'folder',
