@@ -9,11 +9,11 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
-import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
+import { authenticateApiRequest, isErrorResponse, addCorsHeaders, applyFolderScope } from '@/lib/api-auth';
 import { Asset } from '@/models';
 import { getSignedDownloadUrl } from '@/lib/storage';
 import { getPublicAssetUrl } from '@/lib/asset-url';
-import { checkFolder } from '@/lib/v1-helpers';
+import { apiError, checkFolder } from '@/lib/v1-helpers';
 
 interface RouteContext {
  params: Promise<{ id: string }>;
@@ -31,11 +31,12 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
  await connectToDatabase();
 
- const asset = await Asset.findOne({
- _id: id,
- orgId: auth.orgId,
- isDeleted: { $ne: true },
- }).lean();
+  // A scoped key sees only the assets inside its folder.
+  const filter: Record<string, unknown> = { _id: id, orgId: auth.orgId, isDeleted: { $ne: true } };
+  const scopeError = await applyFolderScope(auth, filter, 'asset');
+  if (scopeError) return scopeError;
+
+ const asset = await Asset.findOne(filter).lean();
 
  if (!asset) {
  return NextResponse.json(
@@ -81,11 +82,19 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
 
  await connectToDatabase();
 
+  // A scoped key sees only the assets inside its folder.
+  const filter: Record<string, unknown> = { _id: id, orgId: auth.orgId, isDeleted: { $ne: true } };
+  const scopeError = await applyFolderScope(auth, filter, 'asset');
+  if (scopeError) return scopeError;
+
  const body = await req.json();
  const update: Record<string, unknown> = {};
 
  if (typeof body.name === 'string' && body.name.trim()) {
  update.name = body.name.trim();
+ }
+ if (auth.folderScope && body.folderId !== undefined && !body.folderId) {
+   return apiError(req, auth, 403, 'A scoped key cannot move assets out of its folder', 'SCOPE_ERROR');
  }
  if (body.folderId) {
  const folderError = await checkFolder(req, auth, body.folderId);
@@ -112,7 +121,7 @@ update.folderId = body.folderId || null;
  }
 
  const asset = await Asset.findOneAndUpdate(
- { _id: id, orgId: auth.orgId, isDeleted: { $ne: true } },
+ filter,
  { $set: update },
  { new: true },
  ).lean();
@@ -135,8 +144,13 @@ export async function DELETE(req: NextRequest, ctx: RouteContext) {
 
  await connectToDatabase();
 
+  // A scoped key sees only the assets inside its folder.
+  const filter: Record<string, unknown> = { _id: id, orgId: auth.orgId, isDeleted: { $ne: true } };
+  const scopeError = await applyFolderScope(auth, filter, 'asset');
+  if (scopeError) return scopeError;
+
  const asset = await Asset.findOneAndUpdate(
- { _id: id, orgId: auth.orgId, isDeleted: { $ne: true } },
+ filter,
  { $set: { isDeleted: true, deletedAt: new Date() } },
  { new: true },
  ).lean();

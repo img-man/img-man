@@ -7,11 +7,12 @@
  * Auth: API Key (read for GET, write for POST)
  */
 
+import { apiError, refuseScopedKey, shareInScope, shareScopeFilter } from '@/lib/v1-helpers';
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { connectToDatabase } from '@/lib/db';
-import { authenticateApiRequest, isErrorResponse, addCorsHeaders, applyFolderScope } from '@/lib/api-auth';
+import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
 import { ShareLink, Asset, Folder, OrgMembership, MemberGroup } from '@/models';
 
 export async function OPTIONS(req: NextRequest) {
@@ -56,6 +57,11 @@ export async function GET(req: NextRequest) {
  { targetId },
  { targetIds: targetId },
  ];
+ }
+
+ // $and, so this cannot be displaced by the targetId filter above.
+ if (auth.folderScope) {
+   filter.$and = [{ $or: await shareScopeFilter(auth.orgId, auth.folderScope) }];
  }
 
  const [links, total] = await Promise.all([
@@ -192,6 +198,11 @@ export async function POST(req: NextRequest) {
  return addCorsHeaders(res, req.headers.get('origin'), auth.allowedDomains);
  }
 
+ if (targetType === 'root') {
+   const scoped = refuseScopedKey(req, auth);
+   if (scoped) return scoped;
+ }
+
  // Resolve target IDs
  let resolvedIds: string[] = [];
 
@@ -208,42 +219,11 @@ export async function POST(req: NextRequest) {
  return addCorsHeaders(res, req.headers.get('origin'), auth.allowedDomains);
  }
 
- // Apply folder scope — check if targets are within scoped folder
  if (auth.folderScope) {
- if (targetType === 'asset') {
- const scopeFilter: Record<string, unknown> = {
- _id: { $in: resolvedIds },
- orgId: auth.orgId,
- isDeleted: { $ne: true },
- };
- const scopeErr = await applyFolderScope(auth, scopeFilter, 'asset');
- if (scopeErr) return scopeErr;
-
- const count = await Asset.countDocuments(scopeFilter);
- if (count !== resolvedIds.length) {
- const res = NextResponse.json(
- { error: 'One or more assets not found or outside folder scope', code: 'NOT_FOUND' },
- { status: 404 },
- );
- return addCorsHeaders(res, req.headers.get('origin'), auth.allowedDomains);
- }
- } else {
- const scopeFilter: Record<string, unknown> = {
- _id: { $in: resolvedIds },
- orgId: auth.orgId,
- };
- const scopeErr = await applyFolderScope(auth, scopeFilter, 'folder');
- if (scopeErr) return scopeErr;
-
- const count = await Folder.countDocuments(scopeFilter);
- if (count !== resolvedIds.length) {
- const res = NextResponse.json(
- { error: 'One or more folders not found or outside folder scope', code: 'NOT_FOUND' },
- { status: 404 },
- );
- return addCorsHeaders(res, req.headers.get('origin'), auth.allowedDomains);
- }
- }
+   const link = { targetType, targetIds: resolvedIds };
+   if (!(await shareInScope(auth, link))) {
+     return apiError(req, auth, 404, 'One or more targets not found or outside folder scope', 'NOT_FOUND');
+   }
  } else {
  // No folder scope — just verify targets exist in org
  if (targetType === 'asset') {

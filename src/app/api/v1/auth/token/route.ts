@@ -210,6 +210,15 @@ export async function POST(req: NextRequest) {
     }
 
     // A token acts as the user, so a read-only key must not be able to mint one.
+    // A token works on session routes too, which do not check folders.
+    if (apiKeyDoc.folderScope) {
+      const res = NextResponse.json(
+        { error: 'A folder-scoped API key cannot mint access tokens' },
+        { status: 403 },
+      );
+      return addCorsHeaders(res, req.headers.get('origin'), []);
+    }
+
     if (!apiKeyDoc.permissions?.includes('write')) {
       const res = NextResponse.json(
         { error: "Minting access tokens needs an API key with 'write' permission" },

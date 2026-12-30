@@ -10,7 +10,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
-import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
+import { authenticateApiRequest, isErrorResponse, addCorsHeaders, applyFolderScope } from '@/lib/api-auth';
 import { Asset, Organization } from '@/models';
 
 interface RouteContext {
@@ -29,8 +29,12 @@ export async function GET(req: NextRequest, ctx: RouteContext) {
 
  await connectToDatabase();
 
+  const filter: Record<string, unknown> = { _id: id, orgId: auth.orgId, isDeleted: { $ne: true } };
+  const scopeError = await applyFolderScope(auth, filter, 'asset');
+  if (scopeError) return scopeError;
+
  const [asset, org] = await Promise.all([
- Asset.findOne({ _id: id, orgId: auth.orgId, isDeleted: { $ne: true } }).lean(),
+ Asset.findOne(filter).lean(),
  Organization.findById(auth.orgId).lean(),
  ]);
 

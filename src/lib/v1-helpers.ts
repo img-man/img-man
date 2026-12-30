@@ -4,7 +4,10 @@ import mongoose from 'mongoose';
 import { NextRequest, NextResponse } from 'next/server';
 import { addCorsHeaders, applyFolderScope, type ApiAuthContext } from '@/lib/api-auth';
 import { BLOCKED_EXTENSIONS } from '@/lib/file-types';
-import { Folder } from '@/models';
+import { folderSubtreeIds } from '@/lib/folder-tree';
+import { Asset, Folder } from '@/models';
+
+export { folderSubtreeIds };
 
 export function apiError(
   req: NextRequest,
@@ -43,20 +46,48 @@ export async function checkFolder(
   return applyFolderScope(auth, { folderId }, 'asset');
 }
 
-/** The folder and everything under it, following parentId. */
-export async function folderSubtreeIds(orgId: string, rootId: string): Promise<string[]> {
-  const folders = await Folder.find({ orgId }).select('_id parentId').lean();
-  const children = new Map<string, string[]>();
-  for (const folder of folders) {
-    if (!folder.parentId) continue;
-    const parent = String(folder.parentId);
-    children.set(parent, [...(children.get(parent) ?? []), String(folder._id)]);
-  }
-  const found = new Set([rootId]);
-  for (const id of found) {
-    for (const child of children.get(id) ?? []) found.add(child);
-  }
-  return [...found];
+/** For operations that reach across the organization. */
+export function refuseScopedKey(req: NextRequest, auth: ApiAuthContext): NextResponse | null {
+  return auth.folderScope
+    ? apiError(req, auth, 403, 'This is not available to a folder-scoped API key', 'SCOPE_ERROR')
+    : null;
+}
+
+/** Whether every target of a share link sits inside the key's folder. */
+export async function shareInScope(
+  auth: ApiAuthContext,
+  link: { targetType: string; targetId?: unknown; targetIds?: unknown[] | null },
+): Promise<boolean> {
+  if (!auth.folderScope) return true;
+  const ids = [
+    ...new Set(
+      [...(link.targetIds ?? []), link.targetId].filter(Boolean).map(String),
+    ),
+  ];
+  if (link.targetType === 'root' || ids.length === 0) return false;
+
+  const scope = await folderSubtreeIds(auth.orgId, auth.folderScope);
+  if (link.targetType === 'folder') return ids.every((id) => scope.includes(id));
+
+  const inside = await Asset.countDocuments({
+    _id: { $in: ids },
+    orgId: auth.orgId,
+    folderId: { $in: scope },
+  });
+  return inside === ids.length;
+}
+
+/** The same rule as shareInScope, as a filter for listing links. */
+export async function shareScopeFilter(orgId: string, folderScope: string) {
+  const scope = await folderSubtreeIds(orgId, folderScope);
+  const assets = await Asset.find({ orgId, folderId: { $in: scope } }).distinct('_id');
+  const within = (targetType: string, allowed: unknown[]) => ({
+    targetType,
+    targetId: { $in: [...allowed, null] },
+    targetIds: { $not: { $elemMatch: { $nin: allowed } } },
+    $or: [{ targetId: { $ne: null } }, { 'targetIds.0': { $exists: true } }],
+  });
+  return [within('folder', scope), within('asset', assets)];
 }
 
 /** Makes a client file name safe to use inside a storage key. */

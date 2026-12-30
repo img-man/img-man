@@ -14,6 +14,7 @@
  * Auth: API Key (ai)
  */
 
+import { refuseScopedKey } from '@/lib/v1-helpers';
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
 
@@ -37,6 +38,8 @@ export async function POST(
 
  const auth = await authenticateApiRequest(req, 'ai');
  if (isErrorResponse(auth)) return auth;
+ const scoped = refuseScopedKey(req, auth);
+ if (scoped) return scoped;
 
  const validOps = ['auto-tag', 'bg-remove', 'expand', 'upscale', 'generate', 'beautify', 'remove-object', 'retouch'];
  if (!validOps.includes(operation)) {

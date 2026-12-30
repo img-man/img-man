@@ -16,7 +16,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
-import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
+import { authenticateApiRequest, isErrorResponse, addCorsHeaders, applyFolderScope } from '@/lib/api-auth';
 import { Asset, Organization, AiJob } from '@/models';
 import { getSignedDownloadUrl, getGcsBucket } from '@/lib/storage';
 
@@ -36,11 +36,11 @@ export async function POST(req: NextRequest, ctx: RouteContext) {
 
  await connectToDatabase();
 
- const asset = await Asset.findOne({
- _id: id,
- orgId: auth.orgId,
- isDeleted: { $ne: true },
- });
+  const filter: Record<string, unknown> = { _id: id, orgId: auth.orgId, isDeleted: { $ne: true } };
+  const scopeError = await applyFolderScope(auth, filter, 'asset');
+  if (scopeError) return scopeError;
+
+ const asset = await Asset.findOne(filter);
 
  if (!asset) {
  const res = NextResponse.json(

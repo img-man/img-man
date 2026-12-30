@@ -14,6 +14,7 @@
  *    that is allowed, the user has access.
  */
 
+import { folderSubtreeIds } from '@/lib/folder-tree';
 import type { Types } from 'mongoose';
 import { Folder, OrgMembership, MemberGroup, Organization } from '@/models';
 import type { IFolder } from '@/models';
@@ -352,7 +353,6 @@ export async function propagateAccessMode(
   cascadeAccess: boolean = false,
 ): Promise<number> {
   await connectToDatabase();
-  const pathPrefix = `${parentFolder.path}${parentFolder.name}/`;
 
   const update: Record<string, unknown> = {
     accessMode: parentFolder.accessMode,
@@ -365,10 +365,14 @@ export async function propagateAccessMode(
     update.allowedGroupIds = parentFolder.allowedGroupIds ?? [];
   }
 
+  // By parentId: a path built from the name can match unrelated folders.
+  const rootId = String(parentFolder._id);
+  const subtree = await folderSubtreeIds(orgId, rootId);
+
   const result = await Folder.updateMany(
     {
       orgId,
-      path: { $regex: `^${pathPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` },
+      _id: { $in: subtree.filter((id) => id !== rootId) },
     },
     { $set: update },
   );

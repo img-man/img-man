@@ -22,6 +22,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Asset responses include `publicUrl`.
 
 ### Security
+- Folder shares could be browsed outside the shared folder.
+- A folder limit on an API key was never saved. It is now saved and enforced on
+  the v1 API. **Re-issue any key you meant to limit:** existing keys have no
+  limit. A limited key cannot mint access tokens, use the dashboard upload or
+  team routes, or run AI or face-naming operations.
 - `url` imports could be pointed at the server's own network.
 - `POST /api/v1/auth/token` could issue a token for a user of another
   organization, giving that organization's key access to their workspace. It now

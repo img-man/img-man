@@ -6,6 +6,7 @@
  * Query params: status, type, page, limit
  */
 
+import { refuseScopedKey } from '@/lib/v1-helpers';
 import { NextRequest, NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
 import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
@@ -19,6 +20,8 @@ export async function OPTIONS(req: NextRequest) {
 export async function GET(req: NextRequest) {
  const auth = await authenticateApiRequest(req, 'ai');
  if (isErrorResponse(auth)) return auth;
+ const scoped = refuseScopedKey(req, auth);
+ if (scoped) return scoped;
 
  await connectToDatabase();
 

@@ -6,6 +6,9 @@
  * Auth: Dashboard session (manage_api_keys permission, admin+)
  */
 
+import mongoose from 'mongoose';
+import { connectToDatabase } from '@/lib/db';
+import { Folder } from '@/models';
 import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth-context';
 import { createApiKey, listApiKeys } from '@/lib/api-keys';
@@ -73,9 +76,21 @@ export async function POST(req: NextRequest) {
  );
  }
 
+ // A scope that does not resolve must never become an unscoped key.
+ if (folderScope !== undefined && folderScope !== null && folderScope !== '') {
+   await connectToDatabase();
+   const folder =
+     typeof folderScope === 'string' && mongoose.isValidObjectId(folderScope)
+       ? await Folder.findOne({ _id: folderScope, orgId: ctx.orgId }).lean()
+       : null;
+   if (!folder) {
+     return NextResponse.json({ error: 'folderScope is not a folder of yours' }, { status: 400 });
+   }
+ }
+
  const expiresAt = expiresInDays
- ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000)
- : undefined;
+   ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000)
+   : undefined;
 
  const result = await createApiKey({
  orgId: ctx.orgId,
@@ -85,7 +100,7 @@ export async function POST(req: NextRequest) {
  ? allowedDomains.filter((d: unknown) => typeof d === 'string')
  : [],
  rateLimit: typeof rateLimit === 'number' ? rateLimit : 60,
- folderScope: typeof folderScope === 'string' ? folderScope : undefined,
+ folderScope: folderScope || undefined,
  expiresAt,
  createdById: ctx.userId,
  });

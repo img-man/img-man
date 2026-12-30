@@ -48,6 +48,13 @@ export async function getActorFromRequest(
   if (authHeader?.startsWith('Bearer ')) {
     const apiAuth = await authenticateApiRequest(req, required);
     if (isErrorResponse(apiAuth)) return apiAuth;
+    // These routes do not check folders, so a folder-scoped key cannot use them.
+    if (apiAuth.folderScope) {
+      return NextResponse.json(
+        { error: 'This is not available to a folder-scoped API key' },
+        { status: 403 },
+      );
+    }
 
     return {
       orgId: apiAuth.orgId,
