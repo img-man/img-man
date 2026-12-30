@@ -16,6 +16,9 @@ import {
 } from '@/lib/api-auth';
 import { Folder, Organization } from '@/models';
 import { resolveNewFolderAccessMode } from '@/lib/folder-access';
+import { checkFolder, folderSubtreeIds, rejectUnknownParams } from '@/lib/v1-helpers';
+
+const LIST_PARAMS = ['parentId', 'parent', 'recursive', 'accessMode'];
 
 export async function OPTIONS(req: NextRequest) {
   const res = new NextResponse(null, { status: 204 });
@@ -28,12 +31,24 @@ export async function GET(req: NextRequest) {
 
   await connectToDatabase();
 
-  const parentId = req.nextUrl.searchParams.get('parentId');
-  const accessModeFilter = req.nextUrl.searchParams.get('accessMode');
+  const paramError = rejectUnknownParams(req, auth, LIST_PARAMS);
+  if (paramError) return paramError;
+
+  const { searchParams } = req.nextUrl;
+  const parentId = searchParams.get('parentId') ?? searchParams.get('parent');
+  const recursive = searchParams.get('recursive') === 'true';
+  if (parentId) {
+    const folderError = await checkFolder(req, auth, parentId);
+    if (folderError) return folderError;
+  }
+const accessModeFilter = req.nextUrl.searchParams.get('accessMode');
 
   const filter: Record<string, unknown> = { orgId: auth.orgId };
   // If parentId is explicitly passed, filter by it; otherwise return all folders
-  if (parentId !== null) {
+  // With recursive=true, everything below the parent rather than its children.
+  if (parentId && recursive) {
+    filter.parentId = { $in: await folderSubtreeIds(auth.orgId, parentId) };
+  } else if (parentId !== null && !recursive) {
     filter.parentId = parentId || null;
   }
 
@@ -89,8 +104,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (parentId) {
+    const folderError = await checkFolder(req, auth, parentId);
+    if (folderError) return folderError;
+  }
+
   // Build path
-  let path = `/${name.trim()}`;
+let path = `/${name.trim()}`;
   if (parentId) {
     const parent = await Folder.findOne({
       _id: parentId,

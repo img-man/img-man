@@ -6,7 +6,23 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- `POST /api/v1/upload/signed-url` failed with a 500 and created no asset.
+- Folder filtering: `GET /api/v1/folders?parent=` returned every folder.
+  `parent` and `folder` are now accepted, with `recursive` and
+  `includeSubfolders` for the whole subtree.
+- The API playground's endpoints now match the routes that exist, and its
+  response viewer no longer shows CSS class names as text.
+
+### Changed
+- **Breaking:** `GET /api/v1/assets` and `/folders` answer `400` to an unknown
+  query parameter instead of ignoring it.
+- `url` imports through `POST /api/v1/assets` accept only images up to 50 MB
+  from public addresses.
+- Asset responses include `publicUrl`.
+
 ### Security
+- `url` imports could be pointed at the server's own network.
 - `POST /api/v1/auth/token` could issue a token for a user of another
   organization, giving that organization's key access to their workspace. It now
   refuses, and tokens are honoured only while their user belongs to the token's

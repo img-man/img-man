@@ -2,6 +2,7 @@
 'use client';
 
 import { copyText } from '@/lib/clipboard';
+import { highlightJson } from '@/lib/json-highlight';
 import { useState, useCallback, useMemo, useRef } from 'react';
 import {
   Play,
@@ -83,7 +84,7 @@ export default function ApiPlaygroundPage() {
     ep.params
       .filter((p) => p.in === 'query')
       .forEach((p) => {
-        qDefaults[p.name] = p.example ?? p.default ?? '';
+        qDefaults[p.name] = p.default ?? '';
       });
     setQueryParams(qDefaults);
 
@@ -101,7 +102,7 @@ export default function ApiPlaygroundPage() {
     let url = selectedEndpoint.path;
     // Replace :param with values
     Object.entries(pathParams).forEach(([key, value]) => {
-      url = url.replace(`:${key}`, value || `:${key}`);
+      url = url.replace(`:${key}`, value ? encodeURIComponent(value) : `:${key}`);
     });
     // Add query params
     const qParts = Object.entries(queryParams)
@@ -663,32 +664,5 @@ function ParamSection({
 
 // ── JSON Syntax Highlighter ─────────────────────────────
 function JsonHighlight({ json }: { json: string }) {
-  // Simple regex-based JSON syntax highlighting
-  const highlighted = json
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    // Strings
-    .replace(/("(?:[^"\\]|\\.)*")/g, (match) => {
-      // Check if it's a key (followed by :)
-      if (
-        json.indexOf(match + ':') !== -1 ||
-        json.indexOf(match + ' :') !== -1
-      ) {
-        return `<span class="text-[var(--im-primary)]">${match}</span>`;
-      }
-      return `<span class="text-emerald-600 dark:text-emerald-400">${match}</span>`;
-    })
-    // Numbers
-    .replace(
-      /\b(\d+\.?\d*)\b/g,
-      '<span class="text-amber-600 dark:text-amber-400">$1</span>',
-    )
-    // Booleans & null
-    .replace(
-      /\b(true|false|null)\b/g,
-      '<span class="text-blue-600 dark:text-blue-400">$1</span>',
-    );
-
-  return <code dangerouslySetInnerHTML={{ __html: highlighted }} />;
+  return <code dangerouslySetInnerHTML={{ __html: highlightJson(json) }} />;
 }
