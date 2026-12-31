@@ -58,6 +58,7 @@ import { DocumentTextViewer } from './document-text-viewer';
 import { OfficeFallbackViewer } from './office-fallback-viewer';
 import { EditHistoryPanel } from './edit-history-panel';
 import { useRole } from '@/components/dashboard/role-context';
+import { VersionsPanel } from '@/components/dashboard/versions-panel';
 import { getFileTypeInfo } from '@/lib/file-types';
 import {
   formatAssetCategoryLabel,
@@ -2236,6 +2237,16 @@ export function AssetDrawer({
                 </div>
               )}
             </div>
+          )}
+
+          {canEdit && (
+            <VersionsPanel
+              key={asset._id}
+              assetId={asset._id}
+              mimeType={asset.mimeType}
+              canDelete={can('manage_settings')}
+              onChanged={onAssetUpdated}
+            />
           )}
 
           {/* ─── Resize ────────────────────────────────────────── */}

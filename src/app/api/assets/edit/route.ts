@@ -5,6 +5,8 @@ import { connectToDatabase } from '@/lib/db';
 import { Asset, User } from '@/models';
 import { getGcsBucket, getSignedDownloadUrl } from '@/lib/storage';
 import sharp from 'sharp';
+import { randomUUID } from 'node:crypto';
+import { addVersion } from '@/lib/asset-versions';
 import { canPerform, type Role } from '@/lib/permissions';
 
 /**
@@ -172,45 +174,31 @@ export async function POST(req: NextRequest) {
     };
 
     if (mode === 'overwrite') {
-      // Overwrite: replace the existing file, keep original for revert
-      const storageKey = asset.storageKey;
-      const file = bucket.file(storageKey);
-
-      // Store original for first-time revert
-      if (!asset.originalStorageKey) {
-        // Copy original to a backup key before overwriting
-        const backupKey = `${asset.storageKey}.original`;
-        await bucket.file(asset.storageKey).copy(bucket.file(backupKey));
-        await Asset.updateOne(
-          { _id: assetId },
-          {
-            $set: { originalStorageKey: backupKey },
-            $push: { edits: editRecord },
-          },
-        );
-      } else {
-        await Asset.updateOne(
-          { _id: assetId },
-          { $push: { edits: editRecord } },
-        );
-      }
-
-      // Upload the edited version
-      await file.save(resultBuffer, {
+      // The edited file becomes a new version; the old one stays untouched.
+      const storageKey = `${user.orgId}/${randomUUID()}.${asset.storageKey.split('.').pop()}`;
+      await bucket.file(storageKey).save(resultBuffer, {
         contentType: asset.mimeType,
         metadata: { cacheControl: 'public, max-age=31536000' },
       });
-
-      // Update asset metadata
+      await addVersion(
+        asset,
+        {
+          storageKey,
+          mimeType: asset.mimeType,
+          sizeBytes: resultBuffer.length,
+          width: metadata.width,
+          height: metadata.height,
+          thumbnailBase64,
+          fileCategory: asset.fileCategory,
+        },
+        { userId: String(user._id), note: 'Edited', edit: true },
+      );
       await Asset.updateOne(
         { _id: assetId },
         {
-          $set: {
-            sizeBytes: resultBuffer.length,
-            width: metadata.width,
-            height: metadata.height,
-            thumbnailBase64,
-          },
+          // Remember the unedited file, for "revert".
+          $set: { originalStorageKey: asset.originalStorageKey || asset.storageKey },
+          $push: { edits: editRecord },
         },
       );
 

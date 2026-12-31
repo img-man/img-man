@@ -16,9 +16,17 @@ vi.mock('@/models', () => ({
  findOneAndDelete: vi.fn(),
  find: vi.fn(),
  },
+ // No saved versions.
+ AssetVersion: {
+  find: () => ({ select: () => ({ lean: () => Promise.resolve([]) }) }),
+ },
  User: {
  findOne: vi.fn(),
  },
+}));
+
+vi.mock('@/lib/asset-versions', () => ({
+ takeVersions: async () => [],
 }));
 
 vi.mock('@/lib/storage', () => ({

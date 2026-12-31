@@ -15,7 +15,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
 import { getSession } from '@/lib/session';
-import { Organization, Asset, NamedTransform, User } from '@/models/index';
+import { Organization, Asset, NamedTransform, User, AssetVersion } from '@/models/index';
 import { getGcsBucket } from '@/lib/storage';
 import {
  parseTransforms,
@@ -57,7 +57,7 @@ export async function GET(
 
  const orgSlug = decodeURIComponent(path[0]);
  const transformString = decodeURIComponent(path[1]);
- const storageKey = path
+ let storageKey = path
  .slice(2)
  .map(decodeURIComponent)
  .join('/');
@@ -81,11 +81,22 @@ export async function GET(
  }
 
  /* ── Resolve Asset ───────────────────────────────────────── */
- const asset = await Asset.findOne({
+ let asset = await Asset.findOne({
  orgId: org._id,
  storageKey,
  isDeleted: false,
  }).lean();
+
+ // An address from before a replace shows the current version.
+ if (!asset) {
+   const version = await AssetVersion.findOne({ orgId: org._id, storageKey })
+     .select('assetId')
+     .lean();
+   if (version) {
+     asset = await Asset.findOne({ _id: version.assetId, orgId: org._id, isDeleted: false }).lean();
+     if (asset) storageKey = asset.storageKey;
+   }
+ }
 
  if (!asset) {
  return NextResponse.json(

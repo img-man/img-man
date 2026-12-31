@@ -4,7 +4,9 @@ import { getSession } from '@/lib/session';
 import { connectToDatabase } from '@/lib/db';
 import { Asset, User } from '@/models';
 import { getGcsBucket, getSignedDownloadUrl } from '@/lib/storage';
-import { unreferencedKeys } from '@/lib/storage-refs';
+import { randomUUID } from 'node:crypto';
+import { addVersion } from '@/lib/asset-versions';
+import { imageDetails } from '@/lib/asset-replace';
 import sharp from 'sharp';
 import { canPerform, type Role } from '@/lib/permissions';
 
@@ -58,42 +60,33 @@ export async function POST(req: NextRequest) {
     // Download the original backup
     const [originalBuffer] = await bucket.file(asset.originalStorageKey).download();
 
-    // Overwrite current storage key with original
-    await bucket.file(asset.storageKey).save(originalBuffer, {
-      contentType: asset.mimeType,
+    // The original becomes a new version, so nothing is written over. Its
+    // format is read from the file, since a resize may have changed it since.
+    const metadata = await sharp(originalBuffer).metadata();
+    const mimeType = metadata.format ? `image/${metadata.format}` : asset.mimeType;
+    const storageKey = `${user.orgId}/${randomUUID()}.${metadata.format ?? 'img'}`;
+    await bucket.file(storageKey).save(originalBuffer, {
+      contentType: mimeType,
       metadata: { cacheControl: 'public, max-age=31536000' },
     });
+    const details = await imageDetails(originalBuffer, storageKey, String(user.orgId));
+    await addVersion(
+      asset,
+      {
+        storageKey,
+        mimeType,
+        sizeBytes: originalBuffer.length,
+        ...details,
+        fileCategory: asset.fileCategory,
+      },
+      { userId: String(user._id), note: 'Reverted to original', edit: true },
+    );
+    await Asset.updateOne(
+      { _id: assetId },
+      { $unset: { originalStorageKey: 1 }, $set: { edits: [] } },
+    );
 
-    // Regenerate thumbnail from original
-    const metadata = await sharp(originalBuffer).metadata();
-    const thumbBuffer = await sharp(originalBuffer)
-      .resize(200, 200, { fit: 'inside', withoutEnlargement: true })
-      .webp({ quality: 60 })
-      .toBuffer();
-    const thumbnailBase64 = `data:image/webp;base64,${thumbBuffer.toString('base64')}`;
-
-    // Capture the backup key before clearing it
-    const backupKey = asset.originalStorageKey!;
-
-    // Update asset: remove originalStorageKey, clear edits, update dims/thumb
-    asset.originalStorageKey = undefined;
-    asset.edits = [];
-    asset.width = metadata.width;
-    asset.height = metadata.height;
-    asset.sizeBytes = originalBuffer.length;
-    asset.thumbnailBase64 = thumbnailBase64;
-    await asset.save();
-
-    // Clean up the backup file
-    try {
-      // A copy may share this backup.
-      const unused = await unreferencedKeys([{ originalStorageKey: backupKey }]);
-      if (unused.length > 0) await bucket.file(backupKey).delete();
-    } catch {
-      // Non-fatal: backup file may already be gone
-    }
-
-    const url = await getSignedDownloadUrl(asset.storageKey, 60 * 60, undefined, String(user.orgId));
+    const url = await getSignedDownloadUrl(storageKey, 60 * 60, undefined, String(user.orgId));
 
     console.log(`[Edit] Reverted asset ${assetId} to original`);
 

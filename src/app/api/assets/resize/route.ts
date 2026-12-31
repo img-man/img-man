@@ -4,6 +4,9 @@ import { getSession } from '@/lib/session';
 import { connectToDatabase } from '@/lib/db';
 import { Asset, User } from '@/models';
 import { getGcsBucket, getSignedDownloadUrl } from '@/lib/storage';
+import { randomUUID } from 'node:crypto';
+import { addVersion } from '@/lib/asset-versions';
+import { imageDetails } from '@/lib/asset-replace';
 
 /**
  * POST /api/assets/resize
@@ -86,22 +89,25 @@ export async function POST(req: NextRequest) {
  const resizedBuffer = await pipeline.toBuffer();
 
  if (saveMode === 'replace') {
- // Replace original file in GCS
- const file = bucket.file(asset.storageKey);
- await file.save(resizedBuffer, {
- metadata: { contentType: outputMime },
+ // The resized file becomes a new version; the old one stays.
+ const storageKey = `${user.orgId}/${randomUUID()}.${ext}`;
+ await bucket.file(storageKey).save(resizedBuffer, {
+   metadata: { contentType: outputMime },
  });
+ await addVersion(
+   asset,
+   {
+     storageKey,
+     mimeType: outputMime,
+     sizeBytes: resizedBuffer.length,
+     ...(await imageDetails(resizedBuffer, storageKey, String(user.orgId))),
+     fileCategory: asset.fileCategory,
+   },
+   { userId: String(user._id), note: `Resized to ${width}×${height}`, edit: true },
+ );
+ asset.set?.({ storageKey, mimeType: outputMime, sizeBytes: resizedBuffer.length, width, height });
 
- // Update asset metadata
- asset.sizeBytes = resizedBuffer.length;
- asset.width = width;
- asset.height = height;
- asset.mimeType = outputMime;
- // Clear thumbnail so it gets regenerated
- asset.thumbnailStorageKey = undefined;
- await asset.save();
-
- const url = await getSignedDownloadUrl(asset.storageKey, 60 * 60, undefined, String(user.orgId));
+ const url = await getSignedDownloadUrl(storageKey, 60 * 60, undefined, String(user.orgId));
  return NextResponse.json({ asset: { ...asset.toObject(), url }, mode: 'replaced' });
  } else {
  // Save as new asset

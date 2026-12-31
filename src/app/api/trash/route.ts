@@ -5,6 +5,7 @@ import { connectToDatabase } from '@/lib/db';
 import { Asset, User, Organization } from '@/models';
 import { getSignedDownloadUrl, getGcsBucket } from '@/lib/storage';
 import { unreferencedKeys } from '@/lib/storage-refs';
+import { takeVersions } from '@/lib/asset-versions';
 import { isSectionRestricted } from '@/lib/auth-context';
 import type { Role } from '@/lib/permissions';
 
@@ -177,7 +178,8 @@ async function deleteGcsFiles(
   orgId: string,
 ) {
   const bucket = await getGcsBucket(orgId);
-  const keys = await unreferencedKeys(assets);
+  const versions = await takeVersions(orgId, assets.map((a) => (a as { _id?: unknown })._id));
+  const keys = await unreferencedKeys([...assets, ...versions]);
   await Promise.allSettled(
     keys.map((key) => bucket.file(key).delete({ ignoreNotFound: true })),
   );

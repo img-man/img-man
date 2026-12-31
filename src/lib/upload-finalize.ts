@@ -127,7 +127,7 @@ async function generateThumbnails(
 
  const base64 = `data:image/webp;base64,${inlineBuffer.toString('base64')}`;
  await Asset.updateOne(
- { _id: assetId },
+ { _id: assetId, storageKey },
  { $set: { thumbnailStorageKey: thumbKey, thumbnailBase64: base64 } },
  );
 

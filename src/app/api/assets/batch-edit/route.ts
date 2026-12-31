@@ -4,6 +4,8 @@ import { getSession } from '@/lib/session';
 import { connectToDatabase } from '@/lib/db';
 import { Asset, User } from '@/models';
 import { getGcsBucket } from '@/lib/storage';
+import { randomUUID } from 'node:crypto';
+import { addVersion } from '@/lib/asset-versions';
 import sharp from 'sharp';
 import { canPerform, type Role } from '@/lib/permissions';
 
@@ -149,38 +151,28 @@ export async function POST(req: NextRequest) {
       };
 
       if (mode === 'overwrite') {
-        // Store original if first edit
-        if (!asset.originalStorageKey) {
-          const backupKey = `${asset.storageKey}.original`;
-          await bucket.file(asset.storageKey).copy(bucket.file(backupKey));
-          await Asset.updateOne(
-            { _id: assetId },
-            {
-              $set: { originalStorageKey: backupKey },
-              $push: { edits: editRecord },
-            },
-          );
-        } else {
-          await Asset.updateOne(
-            { _id: assetId },
-            { $push: { edits: editRecord } },
-          );
-        }
-
-        // Write edited version
-        await bucket.file(asset.storageKey).save(resultBuffer, {
+        const storageKey = `${user.orgId}/${randomUUID()}.${asset.storageKey.split('.').pop()}`;
+        await bucket.file(storageKey).save(resultBuffer, {
           metadata: { contentType: asset.mimeType },
         });
-
+        await addVersion(
+          asset,
+          {
+            storageKey,
+            mimeType: asset.mimeType,
+            sizeBytes: resultBuffer.length,
+            width: metadata.width,
+            height: metadata.height,
+            thumbnailBase64,
+            fileCategory: asset.fileCategory,
+          },
+          { userId: String(user._id), note: 'Edited', edit: true },
+        );
         await Asset.updateOne(
           { _id: assetId },
           {
-            $set: {
-              sizeBytes: resultBuffer.length,
-              width: metadata.width,
-              height: metadata.height,
-              thumbnailBase64,
-            },
+            $set: { originalStorageKey: asset.originalStorageKey || asset.storageKey },
+            $push: { edits: editRecord },
           },
         );
 

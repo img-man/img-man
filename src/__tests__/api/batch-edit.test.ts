@@ -32,6 +32,8 @@ vi.mock('@/models', () => ({
 const mockSave = vi.fn();
 const mockDownload = vi.fn();
 const mockCopy = vi.fn();
+vi.mock('@/lib/asset-versions', () => ({ addVersion: vi.fn() }));
+
 vi.mock('@/lib/storage', () => ({
   getGcsBucket: () => ({
     file: () => ({

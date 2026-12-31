@@ -9,6 +9,7 @@ import {
  getSignedDownloadUrl,
 } from '@/lib/storage';
 import { unreferencedKeys } from '@/lib/storage-refs';
+import { takeVersions } from '@/lib/asset-versions';
 import { isOrgStorageKey } from '@/lib/storage-keys';
 import { getPublicAssetUrl } from '@/lib/asset-url';
 import { canPerform, type Role } from '@/lib/permissions';
@@ -75,10 +76,11 @@ async function resolveAssetIntegrity(
 
 async function deleteAssetFiles(
   orgId: string,
-  asset: Parameters<typeof unreferencedKeys>[0][number],
+  asset: Parameters<typeof unreferencedKeys>[0][number] & { _id: unknown },
 ) {
   const bucket = await getGcsBucket(orgId);
-  const keys = await unreferencedKeys([asset]);
+  const versions = await takeVersions(orgId, [asset._id]);
+  const keys = await unreferencedKeys([asset, ...versions]);
 
   await Promise.allSettled(
     keys.map((key) => bucket.file(key).delete({ ignoreNotFound: true })),
