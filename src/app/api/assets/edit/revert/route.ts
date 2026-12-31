@@ -4,6 +4,7 @@ import { getSession } from '@/lib/session';
 import { connectToDatabase } from '@/lib/db';
 import { Asset, User } from '@/models';
 import { getGcsBucket, getSignedDownloadUrl } from '@/lib/storage';
+import { unreferencedKeys } from '@/lib/storage-refs';
 import sharp from 'sharp';
 import { canPerform, type Role } from '@/lib/permissions';
 
@@ -85,7 +86,9 @@ export async function POST(req: NextRequest) {
 
     // Clean up the backup file
     try {
-      await bucket.file(backupKey).delete();
+      // A copy may share this backup.
+      const unused = await unreferencedKeys([{ originalStorageKey: backupKey }]);
+      if (unused.length > 0) await bucket.file(backupKey).delete();
     } catch {
       // Non-fatal: backup file may already be gone
     }

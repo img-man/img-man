@@ -6,6 +6,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+- `POST /api/v1/upload/complete` finishes a signed URL upload. **Call it after the PUT**: until then the asset is hidden from lists and not counted or processed. `/api/v1/assets/{id}/process` also completes it.
+
 ### Fixed
 - `POST /api/v1/upload/signed-url` failed with a 500 and created no asset.
 - Folder filtering: `GET /api/v1/folders?parent=` returned every folder.
@@ -22,6 +25,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Asset responses include `publicUrl`.
 
 ### Security
+- Upload confirmation and asset updates only accept storage keys of your own organization.
+- `/api/transform` respects private assets and no longer asks caches to keep files for a year.
+- `/api/v1/ai/*` runs as the API key, not as the signed-in browser user.
+- Deleting an asset keeps files that a copy still uses.
 - Share link passwords are now required by the server, not only by the share page.
 - Folder shares could be browsed outside the shared folder.
 - A folder limit on an API key was never saved. It is now saved and enforced on

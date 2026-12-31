@@ -8,12 +8,14 @@
  * - Parses transform params from the URL
  * - Checks transform cache (GCS + MongoDB)
  * - On cache miss: fetches original → processes → caches → returns
- * - Sets aggressive cache headers for CDN
+ * - Private assets need a signed-in member of the organization
+ * - Cache headers are short, so changes and privacy settings take effect
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
-import { Organization, Asset, NamedTransform } from '@/models/index';
+import { getSession } from '@/lib/session';
+import { Organization, Asset, NamedTransform, User } from '@/models/index';
 import { getGcsBucket } from '@/lib/storage';
 import {
  parseTransforms,
@@ -92,6 +94,25 @@ export async function GET(
  );
  }
 
+    // Copies share a file, so one private asset makes the file private.
+    const restricted = await Asset.findOne({
+      orgId: org._id,
+      storageKey,
+      isDeleted: false,
+      isPublic: false,
+    }).lean();
+    const isPublic = asset.isPublic !== false && restricted?.isPublic !== false;
+    if (!isPublic) {
+      // 404, so that a private file is not confirmed to exist.
+      const session = await getSession();
+      const member = session?.user?.email
+        ? await User.findOne({ email: session.user.email }).select('orgId').lean()
+        : null;
+      if (!member?.orgId || String(member.orgId) !== String(org._id)) {
+        return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
+      }
+    }
+
  /* ── Parse Transforms ────────────────────────────────────── */
  let config = parseTransforms(transformString);
 
@@ -119,7 +140,7 @@ export async function GET(
  /* ── If no transforms, redirect to original ──────────────── */
  if (!hasTransforms(config) || transformString === '_') {
  // Serve original directly from GCS
- return await serveFromGcs(storageKey, asset.mimeType, String(org._id));
+ return await serveFromGcs(storageKey, asset.mimeType, String(org._id), isPublic);
  }
 
  /* ── Negotiate output format ─────────────────────────────── */
@@ -148,7 +169,7 @@ export async function GET(
  );
  return new NextResponse(new Uint8Array(buffer), {
  status: 200,
- headers: buildHeaders(outputFormat, cached.sizeBytes),
+ headers: buildHeaders(outputFormat, cached.sizeBytes, isPublic),
  });
  }
  // Cache record exists but GCS file gone — fall through to regenerate
@@ -190,7 +211,7 @@ export async function GET(
 
  return new NextResponse(new Uint8Array(result.buffer), {
  status: 200,
- headers: buildHeaders(outputFormat, result.sizeBytes),
+ headers: buildHeaders(outputFormat, result.sizeBytes, isPublic),
  });
  } catch (err) {
  console.error('[Transform] Error:', err);
@@ -203,14 +224,19 @@ export async function GET(
 
 /* ─── Helpers ────────────────────────────────────────────────── */
 
+function cacheControl(isPublic: boolean): string {
+  return isPublic ? 'public, max-age=300, s-maxage=300' : 'private, no-store';
+}
+
 function buildHeaders(
  format: string,
  sizeBytes: number,
+  isPublic: boolean,
 ): Record<string, string> {
  return {
  'Content-Type': formatToMime(format as 'jpeg' | 'png' | 'webp' | 'avif'),
  'Content-Length': String(sizeBytes),
- 'Cache-Control': 'public, max-age=31536000, immutable',
+ 'Cache-Control': cacheControl(isPublic),
  'X-ImgMan-Transform': 'processed',
  'X-ImgMan-Cache': 'miss',
  Vary: 'Accept',
@@ -231,6 +257,7 @@ async function serveFromGcs(
  storageKey: string,
  mimeType: string,
  orgId: string,
+  isPublic: boolean,
 ): Promise<NextResponse> {
  const buffer = await downloadFromGcs(storageKey, orgId);
  if (!buffer) {
@@ -245,7 +272,7 @@ async function serveFromGcs(
  headers: {
  'Content-Type': mimeType,
  'Content-Length': String(buffer.length),
- 'Cache-Control': 'public, max-age=31536000, immutable',
+ 'Cache-Control': cacheControl(isPublic),
  'X-ImgMan-Transform': 'original',
  },
  });

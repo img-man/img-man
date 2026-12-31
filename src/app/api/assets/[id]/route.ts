@@ -8,6 +8,8 @@ import {
  getGcsBucket,
  getSignedDownloadUrl,
 } from '@/lib/storage';
+import { unreferencedKeys } from '@/lib/storage-refs';
+import { isOrgStorageKey } from '@/lib/storage-keys';
 import { getPublicAssetUrl } from '@/lib/asset-url';
 import { canPerform, type Role } from '@/lib/permissions';
 
@@ -72,29 +74,15 @@ async function resolveAssetIntegrity(
 }
 
 async function deleteAssetFiles(
- orgId: string,
- asset: {
- storageKey?: string | null;
- thumbnailStorageKey?: string | null;
- originalStorageKey?: string | null;
- variants?: Array<{ storageKey?: string | null }>;
- },
+  orgId: string,
+  asset: Parameters<typeof unreferencedKeys>[0][number],
 ) {
- const bucket = await getGcsBucket(orgId);
- const keys = new Set<string>();
+  const bucket = await getGcsBucket(orgId);
+  const keys = await unreferencedKeys([asset]);
 
- if (asset.storageKey) keys.add(asset.storageKey);
- if (asset.thumbnailStorageKey) keys.add(asset.thumbnailStorageKey);
- if (asset.originalStorageKey) keys.add(asset.originalStorageKey);
- for (const variant of asset.variants ?? []) {
- if (variant?.storageKey) {
- keys.add(variant.storageKey);
- }
- }
-
- await Promise.allSettled(
- Array.from(keys).map((key) => bucket.file(key).delete({ ignoreNotFound: true })),
- );
+  await Promise.allSettled(
+    keys.map((key) => bucket.file(key).delete({ ignoreNotFound: true })),
+  );
 }
 
 function getBrowserDownloadUrl(
@@ -229,6 +217,26 @@ export async function PATCH(req: NextRequest, ctx: RouteContext) {
  { status: 400 },
  );
  }
+
+  // A new file reference must belong to this organization.
+  if (update.variants !== undefined || update.thumbnailStorageKey !== undefined) {
+    const current = await Asset.findOne({ _id: id, orgId: user.orgId })
+      .select('thumbnailStorageKey variants')
+      .lean();
+    if (!current) {
+      return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
+    }
+    const existing = new Set(
+      [current.thumbnailStorageKey, ...(current.variants ?? []).map((v: { storageKey?: string }) => v.storageKey)],
+    );
+    const sent = [
+      update.thumbnailStorageKey,
+      ...((update.variants as Array<{ storageKey?: unknown }> | undefined) ?? []).map((v) => v?.storageKey),
+    ].filter((key) => key !== undefined && key !== null && key !== '');
+    if (sent.some((key) => !existing.has(key as string) && !isOrgStorageKey(key, String(user.orgId)))) {
+      return NextResponse.json({ error: 'Invalid storage key' }, { status: 400 });
+    }
+  }
 
  const asset = await Asset.findOneAndUpdate(
  { _id: id, orgId: user.orgId },

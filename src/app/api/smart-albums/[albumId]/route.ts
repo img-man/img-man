@@ -46,7 +46,10 @@ export async function GET(
   const skip = (page - 1) * limit;
 
   const orgIdStr = (user.orgId as unknown as string).toString();
-  const filter = rulesToMongoFilter(orgIdStr, album.rules);
+  const filter = {
+    ...rulesToMongoFilter(orgIdStr, album.rules),
+    uploadPending: { $ne: true },
+  };
 
   const [assets, total] = await Promise.all([
     Asset.find(filter)

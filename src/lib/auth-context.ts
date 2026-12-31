@@ -15,6 +15,7 @@ import { User, OrgMembership, Organization, MemberGroup } from '@/models';
 import type { Role, Action } from '@/lib/permissions';
 import { canPerform, ROLE_LEVEL } from '@/lib/permissions';
 import { verifyApiKey } from '@/lib/api-keys';
+import { currentActor } from '@/lib/request-actor';
 
 export interface AuthContext {
  userId: string;
@@ -30,6 +31,11 @@ export interface AuthContext {
  * Returns null if not authenticated.
  */
 export async function getAuthContext(): Promise<AuthContext | null> {
+ const actor = currentActor();
+ if (actor) {
+   return { ...actor, email: '', name: 'API key', accessRules: [] };
+ }
+
  const session = await getSession();
  if (!session?.user?.email) return null;
 

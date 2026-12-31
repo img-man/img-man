@@ -14,12 +14,32 @@
  * Auth: API Key (ai)
  */
 
-import { refuseScopedKey } from '@/lib/v1-helpers';
+import { apiError, refuseScopedKey } from '@/lib/v1-helpers';
+import { connectToDatabase } from '@/lib/db';
+import { Organization } from '@/models';
+import { runAsActor } from '@/lib/request-actor';
+import type { Role } from '@/lib/permissions';
+import { POST as autoTag } from '@/app/api/ai/auto-tag/route';
+import { POST as bgRemove } from '@/app/api/ai/bg-remove/route';
+import { POST as expand } from '@/app/api/ai/expand/route';
+import { POST as upscale } from '@/app/api/ai/upscale/route';
+import { POST as generate } from '@/app/api/ai/generate/route';
+import { POST as beautify } from '@/app/api/ai/beautify/route';
+import { POST as removeObject } from '@/app/api/ai/remove-object/route';
+import { POST as retouch } from '@/app/api/ai/retouch/route';
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiRequest, isErrorResponse, addCorsHeaders } from '@/lib/api-auth';
 
-// Re-export specific AI operations as public API routes
-// Each route validates API key with 'ai' permission and forwards to internal logic
+const HANDLERS: Record<string, (req: NextRequest) => Promise<Response>> = {
+ 'auto-tag': autoTag,
+ 'bg-remove': bgRemove,
+ expand,
+ upscale,
+ generate,
+ beautify,
+ 'remove-object': removeObject,
+ retouch,
+};
 
 export async function OPTIONS(req: NextRequest) {
  const res = new NextResponse(null, { status: 204 });
@@ -41,29 +61,39 @@ export async function POST(
  const scoped = refuseScopedKey(req, auth);
  if (scoped) return scoped;
 
- const validOps = ['auto-tag', 'bg-remove', 'expand', 'upscale', 'generate', 'beautify', 'remove-object', 'retouch'];
- if (!validOps.includes(operation)) {
- return NextResponse.json(
- { error: `Unknown AI operation: ${operation}`, code: 'VALIDATION_ERROR' },
- { status: 400 },
- );
+ const handler = HANDLERS[operation];
+ if (!handler) {
+   return NextResponse.json(
+     { error: `Unknown AI operation: ${operation}`, code: 'VALIDATION_ERROR' },
+     { status: 400 },
+   );
  }
 
- // Forward to internal AI endpoint with internal auth bypass header
- const internalUrl = new URL(`/api/ai/${operation}`, req.nextUrl.origin);
- const body = await req.text();
+ await connectToDatabase();
+ const userId =
+   auth.userId ??
+   (await Organization.findById(auth.orgId).select('ownerId').lean())?.ownerId?.toString();
+ if (!userId) {
+   return apiError(req, auth, 400, 'Unable to resolve the user', 'MISSING_OWNER');
+ }
 
- const internalRes = await fetch(internalUrl, {
- method: 'POST',
- headers: {
- 'Content-Type': 'application/json',
- // Pass org context for internal route to use
- 'X-Api-OrgId': auth.orgId,
- 'X-Api-KeyId': auth.keyId,
- Cookie: req.headers.get('cookie') ?? '',
- },
- body,
+ // Run the dashboard handler as this key, never as a browser cookie's user.
+ const inner = new NextRequest(new URL(`/api/ai/${operation}`, req.nextUrl.origin), {
+   method: 'POST',
+   headers: { 'Content-Type': 'application/json' },
+   body: await req.text(),
  });
+ let internalRes: Response;
+ try {
+   internalRes = await runAsActor(
+     { orgId: auth.orgId, userId, role: (auth.userRole as Role | undefined) ?? 'editor' },
+     () => handler(inner),
+   );
+ } catch (err) {
+   const { status, message, error } = err as { status?: number; message?: string; error?: string };
+   if (!status) throw err;
+   return apiError(req, auth, status, error ?? message ?? 'AI operation failed');
+ }
 
  const data = await internalRes.json();
  const res = NextResponse.json(data, { status: internalRes.status });

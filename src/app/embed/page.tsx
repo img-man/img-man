@@ -196,11 +196,23 @@ function EmbedContent() {
  const { uploadUrl, assetId, url, publicUrl } = await signRes.json();
 
  // 2. Upload to GCS
- await fetch(uploadUrl, {
+ const putRes = await fetch(uploadUrl, {
  method: 'PUT',
  headers: { 'Content-Type': file.type },
  body: file,
  });
+ if (!putRes.ok) throw new Error('Upload to storage failed');
+
+ // 3. Tell the server the file is there
+ const doneRes = await fetch('/api/v1/upload/complete', {
+   method: 'POST',
+   headers: {
+     Authorization: `Bearer ${apiKey}`,
+     'Content-Type': 'application/json',
+   },
+   body: JSON.stringify({ assetId }),
+ });
+ if (!doneRes.ok) throw new Error('Failed to complete the upload');
 
  notifyUploadComplete({ id: assetId, url: publicUrl || url || '', name: file.name });
  }

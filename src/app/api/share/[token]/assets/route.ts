@@ -72,6 +72,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
  const assets = await Asset.find({
  _id: { $in: assetIds },
  isDeleted: false,
+ uploadPending: { $ne: true },
  })
  .select(
  'name originalName storageKey thumbnailBase64 mimeType sizeBytes width height tags createdAt',
@@ -165,6 +166,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
  folderId: browseFolderId,
  orgId: link.orgId,
  isDeleted: false,
+ uploadPending: { $ne: true },
  })
  .select(
  'name originalName storageKey thumbnailBase64 mimeType sizeBytes width height tags createdAt',
