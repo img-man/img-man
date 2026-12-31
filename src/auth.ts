@@ -7,6 +7,7 @@ import clientPromise from '@/lib/mongodb';
 import { compare, hash } from 'bcryptjs';
 import { connectToDatabase } from '@/lib/db';
 import { OrgMembership, Organization, User } from '@/models';
+import { dashboardAccess, oauthAllowed } from '@/lib/dashboard-access';
 import type { Session, NextAuthOptions } from 'next-auth';
 import type { JWT } from 'next-auth/jwt';
 
@@ -168,6 +169,11 @@ providers.push(
 	 return null;
 	}
 
+	if (!(await dashboardAccess(user as Parameters<typeof dashboardAccess>[0]))) {
+	 console.error(`[Auth] No dashboard access: ${credentials.email}`);
+	 return null;
+	}
+
 	console.log(
 	 `[Auth] Successfully authenticated: ${credentials.email}`,
 	);
@@ -194,9 +200,20 @@ export const authOptions: NextAuthOptions = {
  providers,
  secret: process.env.NEXTAUTH_SECRET,
  callbacks: {
+ async signIn({ user, account }) {
+ // The password provider checks access itself.
+ if (account?.provider === 'credentials') return true;
+ return !!user.email && (await oauthAllowed(user.email));
+ },
+ jwt({ token, user }) {
+ // Set once, at sign-in. `iat` is renewed with the cookie, so it cannot be used.
+ if (user) token.signedInAt = Date.now();
+ return token;
+ },
  session({ session, token }: { session: Session; token: JWT }) {
  if (session.user) {
  session.user.id = token.sub ?? '';
+ (session.user as { signedInAt?: unknown }).signedInAt = token.signedInAt;
  }
  return session;
  },

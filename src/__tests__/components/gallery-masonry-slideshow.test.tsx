@@ -303,6 +303,11 @@ describe('DS-6.5 Star API Route', () => {
   let POST: (req: Request) => Promise<Response>;
 
   beforeAll(async () => {
+    vi.doMock('@/lib/session', () => ({
+      getSession: vi.fn().mockResolvedValue({
+        user: { id: 'user1', email: 'test@test.com', orgId: 'org1' },
+      }),
+    }));
     // Mock auth
     vi.doMock('@/auth', () => ({
       authOptions: {},

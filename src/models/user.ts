@@ -22,6 +22,8 @@ export interface IUser extends Document {
    * screen, so a public install can never sit on the documented default login.
    */
   mustChangeCredentials?: boolean;
+  /** Sessions signed in before this moment are no longer accepted. */
+  passwordChangedAt?: Date;
   tour?: IUserTour;
   createdAt: Date;
   updatedAt: Date;
@@ -41,6 +43,7 @@ const UserSchema = new Schema<IUser>(
       default: 'owner',
     },
     mustChangeCredentials: { type: Boolean, default: false },
+    passwordChangedAt: { type: Date },
     tour: {
       type: new Schema<IUserTour>(
         {

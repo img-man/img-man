@@ -5,6 +5,7 @@ import { authOptions } from '@/auth';
 import { connectToDatabase } from '@/lib/db';
 import { AccessToken, User } from '@/models';
 import { tokenUserBelongsToOrg } from '@/lib/token-user';
+import { cookieSessionAllowed } from '@/lib/dashboard-access';
 
 /**
  * Returns the current user session.
@@ -16,7 +17,10 @@ import { tokenUserBelongsToOrg } from '@/lib/token-user';
  * When an access token is presented and valid, a session-compatible object
  * is returned so existing API routes work without modification.
  */
-export async function getSession() {
+export async function getSession({
+ /** For the pages and route that lift a forced password change. */
+ allowPasswordChange = false,
+}: { allowPasswordChange?: boolean } = {}) {
  // 1. Prefer Bearer access token (imgt_...) when provided.
  // This is critical for /embed/dashboard because same-origin cookie sessions
  // may belong to a different user/org than the embed token context.
@@ -26,8 +30,15 @@ export async function getSession() {
  if (!authHeader?.startsWith('Bearer imgt_')) {
   // 2. Fallback to NextAuth session (dashboard UI flow)
   const session = await getServerSession(authOptions);
-  if (session?.user?.email) return session;
-  return null;
+  if (!session?.user?.email) return null;
+  const signedInAt = (session.user as { signedInAt?: number }).signedInAt;
+  const allowed = await cookieSessionAllowed(
+    (session.user as { id?: string }).id,
+    session.user.email,
+    signedInAt,
+    allowPasswordChange,
+  );
+  return allowed ? session : null;
  }
 
  const token = authHeader.slice(7).trim();

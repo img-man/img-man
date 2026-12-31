@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { compare, hash } from 'bcryptjs';
 import { getSession } from '@/lib/session';
 import { connectToDatabase } from '@/lib/db';
-import { OrgMembership, User } from '@/models';
+import { AccessToken, OrgMembership, User } from '@/models';
+import { dashboardAccess } from '@/lib/dashboard-access';
 
 /** Minimum acceptable password. Deliberately dull rules, enforced server-side. */
 function validatePassword(password: string): string | null {
@@ -24,7 +25,7 @@ function validatePassword(password: string): string | null {
  * Body: { currentPassword, newEmail?, newPassword, name? }
  */
 export async function POST(req: NextRequest) {
-  const session = await getSession();
+  const session = await getSession({ allowPasswordChange: true });
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -78,6 +79,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Current password is incorrect' }, { status: 403 });
   }
 
+  // Members change their password only; their address belongs to the owner.
+  if (newEmail && newEmail.toLowerCase().trim() !== currentEmail && (await dashboardAccess(user)) !== 'owner') {
+    return NextResponse.json({ error: 'Ask your workspace owner to change your email' }, { status: 403 });
+  }
+
   const nextEmail = newEmail?.toLowerCase().trim();
   const emailChanged = Boolean(nextEmail) && nextEmail !== currentEmail;
 
@@ -97,9 +103,11 @@ export async function POST(req: NextRequest) {
 
   user.passwordHash = await hash(newPassword, 12);
   user.mustChangeCredentials = false;
+  user.passwordChangedAt = new Date();
   if (emailChanged && nextEmail) user.email = nextEmail;
   if (name?.trim()) user.name = name.trim();
   await user.save();
+  await AccessToken.updateMany({ userId: user._id }, { $set: { isActive: false } });
 
   // Keep membership rows addressable by email — they are looked up by address
   // in the token-minting path, so a stale value would orphan the owner.
@@ -113,8 +121,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     success: true,
     emailChanged,
-    // The NextAuth session is keyed on the old address; the client must sign
-    // in again when the email moved.
-    requiresReauth: emailChanged,
+    // Every session from before the change is now refused, this one included.
+    requiresReauth: true,
   });
 }

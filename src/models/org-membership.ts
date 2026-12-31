@@ -18,6 +18,8 @@ export interface IOrgMembership extends Document {
   accessRules: IAccessRule[];
   sectionAccess: Record<string, number>;
   invitedBy: Types.ObjectId;
+  /** May sign in at /signin with a password. Owners always may. */
+  dashboardLogin?: boolean;
   inviteToken?: string;
   inviteExpiresAt?: Date;
   status: 'pending' | 'active' | 'revoked';
@@ -61,6 +63,7 @@ const OrgMembershipSchema = new Schema<IOrgMembership>(
       of: Number,
       default: {},
     },
+    dashboardLogin: { type: Boolean, default: false },
     invitedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     inviteToken: { type: String, default: null },
     inviteExpiresAt: { type: Date, default: null },

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/auth';
+import { getSession } from '@/lib/session';
 import { connectToDatabase } from '@/lib/db';
 import { Asset, User } from '@/models';
 
@@ -14,7 +13,7 @@ import { Asset, User } from '@/models';
  */
 export async function POST(req: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await getSession();
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

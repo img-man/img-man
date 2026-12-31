@@ -90,6 +90,7 @@ export async function GET(req: NextRequest) {
  email: m.email,
  role: m.role,
  status: m.status,
+ dashboardLogin: m.role === 'owner' || !!(m as { dashboardLogin?: boolean }).dashboardLogin,
  name: user?.name ?? null,
  image: user?.image ?? null,
  userId: m.userId
@@ -126,6 +127,7 @@ export async function GET(req: NextRequest) {
  name: callerUser.name ?? null,
  image: callerUser.image ?? null,
  userId: ctx.userId,
+ dashboardLogin: ctx.role === 'owner',
  inviteName: null,
  inviteExpiresAt: null,
  createdAt: new Date().toISOString() as unknown as Date,

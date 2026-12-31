@@ -63,6 +63,12 @@ export async function POST(req: NextRequest) {
  orgId: membership.orgId,
  role: membership.role,
  });
+ } else if (user.orgId && String(user.orgId) !== String(membership.orgId)) {
+ // An invite must not move somebody out of the workspace they are in.
+ return NextResponse.json(
+ { error: 'This account already belongs to another workspace' },
+ { status: 409 },
+ );
  } else {
  // Update existing user's org binding
  user.orgId = membership.orgId;
