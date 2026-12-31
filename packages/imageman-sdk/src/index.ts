@@ -212,3 +212,39 @@ if (typeof window !== 'undefined') {
 
 export * from './edition';
 export * from './agent';
+
+export interface PickerOptions {
+  /** Where img-man runs, e.g. https://assets.example.com */
+  baseUrl: string;
+  /** From POST /api/v1/picker/token, requested by your server. */
+  token: string;
+  container: HTMLElement;
+  /** How many images may be selected. Default 1. */
+  max?: number;
+  onSelect: (assets: ImgManAsset[]) => void;
+}
+
+/**
+ * Show the folder picker. Unlike ImgManWidget, the page never holds an API key.
+ * Returns a function that removes the picker.
+ */
+export function openAssetPicker(options: PickerOptions): () => void {
+  const origin = new URL(options.baseUrl).origin;
+  const params = new URLSearchParams({ token: options.token, max: String(options.max ?? 1) });
+  const frame = document.createElement('iframe');
+  frame.src = `${origin}/embed/picker?${params}`;
+  frame.title = 'Choose images';
+  frame.style.cssText = 'width:100%;height:100%;border:none;display:block;';
+
+  const listen = (event: MessageEvent) => {
+    if (event.origin !== origin || event.source !== frame.contentWindow) return;
+    if (event.data?.type === 'imageman:assets-confirmed') options.onSelect(event.data.payload);
+  };
+  window.addEventListener('message', listen);
+  options.container.appendChild(frame);
+
+  return () => {
+    window.removeEventListener('message', listen);
+    frame.remove();
+  };
+}
