@@ -49,9 +49,9 @@
     "jszip": "^3.10.1",
     "lucide-react": "^0.563.0",
     "mammoth": "^1.11.0",
-    "mongodb": "^6.21.0",
-    "mongoose": "^9.1.6",
-    "next": "^16.2.4",
+    "mongodb": "^7.10.1",
+    "mongoose": "^9.14.2",
+    "next": "^16.5.3",
     "next-auth": "^4.24.13",
     "next-themes": "^0.4.6",
     "papaparse": "^5.5.3",
@@ -87,5 +87,10 @@
   },
   "workspaces": [
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "@auth/mongodb-adapter": {
+      "mongodb": "$mongodb"
+    }
+  }
 }
