@@ -107,39 +107,6 @@ jobs:
           test -n "$(docker compose -p imageman-ci ps --status running -q app)"
           echo "app container running"
 
-      - name: TEMP scan the built image
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          version: v0.74.0
-          image-ref: imageman/imageman:local
-          format: table
-          exit-code: '1'
-          severity: CRITICAL
-          ignore-unfixed: true
-
-      - name: TEMP auth adapter against a real MongoDB
-        run: |
-          npm ci --silent
-          docker run -d --name tmp-mongo -p 27017:27017 mongo:8.0
-          cat > tmp-adapter.mjs <<'JS'
-          import assert from 'node:assert';
-          import { MongoClient } from 'mongodb';
-          import { MongoDBAdapter } from '@auth/mongodb-adapter';
-          const client = new MongoClient('mongodb://127.0.0.1:27017/t');
-          const a = MongoDBAdapter(client.connect());
-          const u = await a.createUser({ email: 'a@example.test', emailVerified: null });
-          assert.equal((await a.getUser(u.id)).email, u.email);
-          assert.equal((await a.getUserByEmail(u.email)).id, u.id);
-          const acc = { userId: u.id, type: 'oauth', provider: 'google', providerAccountId: '1' };
-          await a.linkAccount(acc);
-          assert.equal((await a.getUserByAccount({ provider: 'google', providerAccountId: '1' })).id, u.id);
-          await a.deleteUser(u.id);
-          assert.equal(await a.getUser(u.id), null);
-          console.log('adapter OK');
-          await client.close();
-          JS
-          node tmp-adapter.mjs
-
       - name: Collect logs on failure
         if: failure()
         run: docker compose -p imageman-ci logs --no-color
