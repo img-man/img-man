@@ -88,7 +88,7 @@ const MOCK_JOB = {
 
 const MOCK_SHARE_LINK = {
  _id: '6650f1a2b3c4d5e6f7890400',
- token: 'sk_live_abc123def456',
+ token: 'share_abc123def456',
  targetType: 'folder',
  targetId: '6650f1a2b3c4d5e6f7890100',
  targetName: 'Marketing',
@@ -706,7 +706,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  {
  ...MOCK_SHARE_LINK,
  _id: '6650f1a2b3c4d5e6f7890401',
- token: 'sk_live_xyz789ghi012',
+ token: 'share_xyz789ghi012',
  targetType: 'asset',
  targetId: '6650f1a2b3c4d5e6f7890123',
  targetName: 'hero-banner.jpg',
@@ -731,7 +731,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  status: 201,
  body: {
  link: MOCK_SHARE_LINK,
- shareUrl: 'https://app.example.com/s/sk_live_abc123def456',
+ shareUrl: 'https://app.example.com/s/share_abc123def456',
  message: 'Share link created',
  },
  },
@@ -750,7 +750,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  type: 'string',
  required: true,
  description: 'Share link token',
- example: 'sk_live_abc123def456',
+ example: 'share_abc123def456',
  },
  ],
  permission: 'read',
@@ -781,7 +781,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  type: 'string',
  required: true,
  description: 'Share link token',
- example: 'sk_live_abc123def456',
+ example: 'share_abc123def456',
  },
  ],
  permission: 'write',

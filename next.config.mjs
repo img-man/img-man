@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 const nextConfig = {
   output: 'standalone',
+  // The build checks the application only, like `npm run typecheck`. Tests are
+  // checked by running them.
+  typescript: { tsconfigPath: 'tsconfig.typecheck.json' },
   images: {
     remotePatterns: [
       {

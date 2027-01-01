@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-FROM node:22-bookworm-slim@sha256:2fc5ec124496f2fb49b8da251c8b4b674c6b96c1f2176f6c77fa23ec7e9af7d7 AS base
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS base
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -27,6 +27,10 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+
+# The server runs with `node` alone. Removing the bundled npm also removes
+# its dependencies from the image and from vulnerability scans.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/.next/standalone ./
