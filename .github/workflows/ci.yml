@@ -132,7 +132,7 @@ jobs:
           assert.equal((await a.getUserByEmail(u.email)).id, u.id);
           const acc = { userId: u.id, type: 'oauth', provider: 'google', providerAccountId: '1' };
           await a.linkAccount(acc);
-          assert.equal((await a.getUserByAccount(acc)).id, u.id);
+          assert.equal((await a.getUserByAccount({ provider: 'google', providerAccountId: '1' })).id, u.id);
           await a.deleteUser(u.id);
           assert.equal(await a.getUser(u.id), null);
           console.log('adapter OK');
