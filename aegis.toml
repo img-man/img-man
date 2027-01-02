@@ -4,8 +4,8 @@ name = "img-man"
 
 [build]
 install_command = "npm ci"
-build_command = "npm run build"
-start_command = "npx next start -p $PORT"
+build_command = "npm run build && cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/"
+start_command = "HOSTNAME=0.0.0.0 node .next/standalone/server.js"
 
 [deploy]
 port = 4000
