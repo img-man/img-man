@@ -25,6 +25,7 @@ function handler(source: string, method: string): string {
 /** The AI proxy forwards its body, so the fields live in the internal route. */
 function bodySource(endpoint: EndpointDef, own: string): string {
   const op = /^\/api\/v1\/ai\/(?!jobs)([a-z-]+)$/.exec(endpoint.path)?.[1];
+  if (endpoint.path.endsWith('/replace')) return read('src/lib/asset-replace.ts');
   return op ? read(`src/app/api/ai/${op}/route.ts`) : own;
 }
 
@@ -38,7 +39,12 @@ describe('every playground endpoint matches a real v1 handler', () => {
     const source = read(file);
     const code = handler(source, endpoint.method);
     expect(code, `${endpoint.method} ${file}`).not.toBe('');
-    expect(code).toContain(`authenticateApiRequest(req, '${endpoint.permission}')`);
+    if (code.includes('withV1Asset(')) {
+      // The shared wrapper asks for 'write' unless the route passes 'read'.
+      expect(/}, 'read'\);/.test(code)).toBe(endpoint.permission === 'read');
+    } else {
+      expect(code).toContain(`authenticateApiRequest(req, '${endpoint.permission}')`);
+    }
 
     // Query names are read in the handler or listed as allowed parameters.
     for (const param of endpoint.params.filter((p) => p.in === 'query')) {

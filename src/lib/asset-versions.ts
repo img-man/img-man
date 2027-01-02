@@ -3,7 +3,7 @@
  * Replacing a file keeps the asset's id and URL. The asset's own file fields
  * always mirror the current version, so readers need not know about versions.
  */
-import { Asset, AssetVersion, Organization } from '@/models';
+import { Asset, AssetVersion, Organization, User } from '@/models';
 import { getGcsBucket } from '@/lib/storage';
 import { unreferencedKeys } from '@/lib/storage-refs';
 
@@ -169,6 +169,30 @@ export async function addVersion(
     ),
   );
   return number;
+}
+
+/** The asset's versions, newest first, with the number that is current. */
+export async function listVersions(asset: VersionedAsset) {
+  const rows = await AssetVersion.find({ assetId: asset._id }).sort({ number: -1 }).lean();
+  const users = await User.find({ _id: { $in: rows.map((r) => r.createdById).filter(Boolean) } })
+    .select('name email')
+    .lean();
+  const names = new Map(users.map((u) => [String(u._id), u.name || u.email]));
+  const current = asset.currentVersion ?? 1;
+  return {
+    current,
+    versions: rows.map((r) => ({
+      number: r.number,
+      current: r.number === current,
+      thumbnail: r.file?.thumbnailBase64 ?? null,
+      sizeBytes: r.file?.sizeBytes,
+      width: r.file?.width,
+      height: r.file?.height,
+      createdAt: r.createdAt,
+      author: names.get(String(r.createdById)) ?? null,
+      note: r.note ?? null,
+    })),
+  };
 }
 
 /** Switch back to an older version. Nothing is uploaded or deleted. */

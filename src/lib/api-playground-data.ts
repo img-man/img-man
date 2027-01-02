@@ -94,11 +94,10 @@ const MOCK_SHARE_LINK = {
  targetName: 'Marketing',
  permission: 'view',
  expiresAt: '2025-03-15T00:00:00.000Z',
- password: false,
+ hasPassword: false,
  accessCount: 12,
- maxAccess: null,
- active: true,
- createdBy: '6650f1a2b3c4d5e6f7890301',
+ maxDownloads: null,
+ isActive: true,
  createdAt: '2024-12-10T12:00:00.000Z',
 };
 
@@ -313,6 +312,61 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  },
  },
  },
+    {
+      id: 'replace-asset',
+      method: 'POST',
+      path: '/api/v1/assets/:id/replace',
+      summary: 'Replace file: get upload URL',
+      description:
+        'Step 1 of replacing a file while keeping the asset ID. PUT the new file to uploadUrl, then call confirm.',
+      params: [
+        { name: 'id', in: 'path', type: 'string', required: true, description: 'Asset ID', example: '6650f1a2b3c4d5e6f7890123' },
+      ],
+      sampleBody: { fileName: 'hero-banner-v2.jpg', contentType: 'image/jpeg', sizeBytes: 245760 },
+      permission: 'write',
+      mockResponse: { status: 200, body: { uploadUrl: 'https://storage.example.com/upload?signature=abc123' } },
+    },
+    {
+      id: 'replace-confirm',
+      method: 'POST',
+      path: '/api/v1/assets/:id/replace/confirm',
+      summary: 'Replace file: confirm',
+      description:
+        'Step 2, after the PUT. The upload becomes a new version and is made current.',
+      params: [
+        { name: 'id', in: 'path', type: 'string', required: true, description: 'Asset ID', example: '6650f1a2b3c4d5e6f7890123' },
+      ],
+      sampleBody: { note: 'Updated banner' },
+      permission: 'write',
+      mockResponse: { status: 200, body: { version: 2 } },
+    },
+    {
+      id: 'list-versions',
+      method: 'GET',
+      path: '/api/v1/assets/:id/versions',
+      summary: 'List versions',
+      description:
+        'Versions of the asset, newest first. Empty until the file has been replaced once.',
+      params: [
+        { name: 'id', in: 'path', type: 'string', required: true, description: 'Asset ID', example: '6650f1a2b3c4d5e6f7890123' },
+      ],
+      permission: 'read',
+      mockResponse: { status: 200, body: { current: 2, versions: [{ number: 2, current: true }, { number: 1, current: false }] } },
+    },
+    {
+      id: 'promote-version',
+      method: 'POST',
+      path: '/api/v1/assets/:id/versions/:number',
+      summary: 'Make a version current',
+      description:
+        'Switch back to an older version. The asset ID stays the same.',
+      params: [
+        { name: 'id', in: 'path', type: 'string', required: true, description: 'Asset ID', example: '6650f1a2b3c4d5e6f7890123' },
+        { name: 'number', in: 'path', type: 'number', required: true, description: 'Version number', example: '1' },
+      ],
+      permission: 'write',
+      mockResponse: { status: 200, body: { current: 1 } },
+    },
  {
  id: 'delete-asset',
  method: 'DELETE',
@@ -701,7 +755,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  mockResponse: {
  status: 200,
  body: {
- links: [
+ shares: [
  MOCK_SHARE_LINK,
  {
  ...MOCK_SHARE_LINK,
@@ -728,16 +782,14 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  sampleBody: { targetType: 'folder', targetId: '6650f1a2b3c4d5e6f7890100', permission: 'view', expiresIn: 'never', maxDownloads: 100 },
  permission: 'write',
  mockResponse: {
- status: 201,
- body: {
- link: MOCK_SHARE_LINK,
- shareUrl: 'https://app.example.com/s/share_abc123def456',
- message: 'Share link created',
- },
- },
- },
- {
- id: 'resolve-share-link',
+        status: 201,
+        body: {
+          share: { ...MOCK_SHARE_LINK, shareUrl: 'https://app.example.com/s/share_abc123def456' },
+        },
+      },
+    },
+    {
+      id: 'resolve-share-link',
  method: 'GET',
  path: '/api/v1/shares/:token',
  summary: 'Get share link',
@@ -754,21 +806,10 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  },
  ],
  permission: 'read',
- mockResponse: {
- status: 200,
- body: {
- share: {
- targetType: 'folder',
- targetName: 'Marketing',
- permission: 'view',
- assets: [MOCK_ASSET],
- total: 1,
- },
- },
- },
- },
- {
- id: 'revoke-share-link',
+ mockResponse: { status: 200, body: { share: MOCK_SHARE_LINK } },
+    },
+    {
+      id: 'revoke-share-link',
  method: 'DELETE',
  path: '/api/v1/shares/:token',
  summary: 'Revoke share link',
@@ -787,7 +828,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
  permission: 'write',
  mockResponse: {
  status: 200,
- body: { message: 'Share link revoked' },
+ body: { success: true, share: { token: 'share_abc123def456', isActive: false } },
  },
  },
  ],
