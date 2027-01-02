@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-/** Shared plumbing for v1 routes that change one asset. */
+/** Shared plumbing for v1 routes that work on one asset. */
 import { NextRequest, NextResponse } from 'next/server';
 import { isValidObjectId } from 'mongoose';
 import {
@@ -24,11 +24,12 @@ export async function withV1Asset(
   req: NextRequest,
   id: string,
   handler: (asset: any, auth: ApiAuthContext) => Promise<NextResponse>, // eslint-disable-line @typescript-eslint/no-explicit-any
+  permission: 'read' | 'write' = 'write',
 ): Promise<NextResponse> {
-  const auth = await authenticateApiRequest(req, 'write');
+  const auth = await authenticateApiRequest(req, permission);
   if (isErrorResponse(auth)) return auth;
   // A viewer's token stays a viewer, whatever its key permits.
-  if (!canPerform((auth.userRole as Role | undefined) ?? 'editor', 'edit')) {
+  if (permission === 'write' && !canPerform((auth.userRole as Role | undefined) ?? 'editor', 'edit')) {
     return apiError(req, auth, 403, 'Insufficient permissions', 'FORBIDDEN');
   }
   if (!isValidObjectId(id)) return apiError(req, auth, 404, 'Asset not found', 'NOT_FOUND');

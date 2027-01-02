@@ -160,8 +160,8 @@ export default function ApiKeysPage() {
  });
  };
 
- const activeKeys = keys.filter((k) => !k.isRevoked);
- const revokedKeys = keys.filter((k) => k.isRevoked);
+ const activeKeys = keys.filter((k) => !k.isRevoked && !isExpired(k));
+ const inactiveKeys = keys.filter((k) => k.isRevoked || isExpired(k));
 
  return (
  <div className="mx-auto max-w-4xl p-6">
@@ -405,14 +405,14 @@ export default function ApiKeysPage() {
  </div>
 
  {/* Revoked keys */}
- {revokedKeys.length > 0 && (
+ {inactiveKeys.length > 0 && (
  <div>
  <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-dash-text-muted">
- Revoked Keys ({revokedKeys.length})
+ Revoked and expired keys ({inactiveKeys.length})
  </h2>
  <div className="space-y-3 opacity-50">
- {revokedKeys.map((key) => (
- <KeyCard key={key._id} apiKey={key} revoked />
+ {inactiveKeys.map((key) => (
+ <KeyCard key={key._id} apiKey={key} revoked={key.isRevoked} expired={!key.isRevoked} />
  ))}
  </div>
  </div>
@@ -423,17 +423,24 @@ export default function ApiKeysPage() {
  );
 }
 
+/** The server already refuses an expired key; this keeps the list saying the same. */
+function isExpired(key: ApiKeyEntry) {
+  return !!key.expiresAt && new Date(key.expiresAt) < new Date();
+}
+
 // ─── Key Card Component ──────────────────────────────────────────
 function KeyCard({
  apiKey,
  onRevoke,
  revoking,
  revoked,
+ expired,
 }: {
  apiKey: ApiKeyEntry;
  onRevoke?: (id: string) => void;
  revoking?: boolean;
  revoked?: boolean;
+ expired?: boolean;
 }) {
  const [showPrefix, setShowPrefix] = useState(false);
 
@@ -444,9 +451,9 @@ function KeyCard({
  <h3 className="flex items-center gap-2 font-medium text-dash-text">
  <Key className="h-4 w-4 text-dash-text-muted"/>
  {apiKey.name}
- {revoked && (
- <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-600">
- Revoked
+ {(revoked || expired) && (
+ <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs text-red-700">
+ {revoked ? 'Revoked' : 'Expired'}
  </span>
  )}
  </h3>
@@ -517,7 +524,7 @@ function KeyCard({
  </div>
 
  {/* Revoke button */}
- {!revoked && onRevoke && (
+ {!revoked && !expired && onRevoke && (
  <button
  onClick={() => onRevoke(apiKey._id)}
  disabled={revoking}
